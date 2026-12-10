@@ -1,0 +1,125 @@
+# Provider profiles for s3quirks.
+#
+# Rules:
+# - Every value comes from the provider's official public docs, linked in `sources`.
+# - If the docs don't say, the field is left out and the generic fallback applies
+#   (checksums "when_required", region "us-east-1", addressing "auto" or "path").
+# - Unclear points go in `notes` as "TODO: unverified - ...".
+# - `aws` is the baseline and changes nothing from boto3's defaults.
+
+[[provider]]
+id = "aws"
+name = "Amazon S3"
+endpoint_patterns = ['(^|\.)amazonaws\.com$', '(^|\.)amazonaws\.com\.cn$']
+notes = "Baseline. s3quirks changes nothing for AWS endpoints, so boto3's defaults (when_supported checksums) apply. China regions use the amazonaws.com.cn domain."
+sources = [
+    "https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html",
+    "https://docs.aws.amazon.com/general/latest/gr/s3.html",
+    "https://docs.amazonaws.cn/en_us/general/latest/gr/endpoints-Beijing.html",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "cloudflare-r2"
+name = "Cloudflare R2"
+endpoint_patterns = ['^[^.]+(\.[^.]+)?\.r2\.cloudflarestorage\.com$']
+default_region = "auto"
+unsupported = ["object_lock", "versioning", "acl", "presigned_post"]
+notes = """
+Endpoint is <ACCOUNT_ID>.r2.cloudflarestorage.com, or <ACCOUNT_ID>.<JURISDICTION>.r2.cloudflarestorage.com for a jurisdiction. \
+Region is "auto"; an empty value and "us-east-1" alias to it. \
+The checksum table lists CRC64NVME (full object) and CRC32, CRC32C, SHA1, SHA256 (composite). \
+TODO: unverified - whether boto3's default when_supported checksums work on every operation (several operations list x-amz-sdk-checksum-algorithm as not implemented); the generic when_required fallback applies. \
+TODO: unverified - addressing style; the docs show path-style URLs in examples but don't state which styles are supported."""
+sources = [
+    "https://developers.cloudflare.com/r2/api/s3/api/",
+    "https://developers.cloudflare.com/r2/examples/aws/boto3/",
+    "https://developers.cloudflare.com/r2/reference/data-location/",
+    "https://developers.cloudflare.com/r2/api/s3/presigned-urls/",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "backblaze-b2"
+name = "Backblaze B2"
+endpoint_patterns = ['^s3\.[a-z0-9-]+\.backblazeb2\.com$']
+region_from_host = '^s3\.([a-z0-9-]+)\.backblazeb2\.com$'
+notes = """
+Endpoint is s3.<region>.backblazeb2.com; an account is tied to one region. \
+The bucket may go in the hostname or the path, so the generic "auto" addressing applies. \
+ACLs are bucket-level only, with canned "private" and "public-read". Buckets are versioned by default. \
+TODO: unverified - behaviour with boto3 >= 1.36 default checksums; the generic when_required fallback applies. \
+TODO: unverified - lifecycle through the S3 API (missing from the supported-calls list, but not stated as unsupported)."""
+sources = [
+    "https://www.backblaze.com/apidocs/introduction-to-the-s3-compatible-api",
+    "https://www.backblaze.com/docs/cloud-storage-call-the-s3-compatible-api",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "digitalocean-spaces"
+name = "DigitalOcean Spaces"
+endpoint_patterns = ['^[a-z0-9-]+\.digitaloceanspaces\.com$']
+region_from_host = '^([a-z0-9-]+)\.digitaloceanspaces\.com$'
+addressing_style = "virtual"
+notes = """
+Endpoint is <region>.digitaloceanspaces.com. The Python 3 example uses region_name=<region> and addressing_style "virtual"; \
+the other SDK examples use "us-east-1" for bucket creation. \
+PutObject lists x-amz-checksum-* and x-amz-sdk-checksum-algorithm as supported headers. \
+TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default; the generic when_required fallback applies. \
+TODO: unverified - If-Match / If-None-Match on PutObject (not in its supported headers list)."""
+sources = [
+    "https://docs.digitalocean.com/products/spaces/reference/aws-sdks/",
+    "https://docs.digitalocean.com/reference/api/spaces/",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "minio"
+name = "MinIO"
+addressing_style = "path"
+unsupported = ["acl"]
+notes = """
+Self-hosted, no fixed hostname: select it with provider="minio". \
+Virtual-host requests work only when MINIO_DOMAIN is set; otherwise only path-style is accepted. \
+The current official docs describe MinIO AIStor. \
+TODO: unverified - default region; the generic us-east-1 fallback applies. \
+TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default; the generic when_required fallback applies."""
+sources = [
+    "https://docs.min.io/aistor/developers/s3-api-compatibility/",
+    "https://docs.min.io/aistor/reference/aistor-server/settings/core/",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "ceph-rgw"
+name = "Ceph RADOS Gateway"
+addressing_style = "path"
+notes = """
+Self-hosted, no fixed hostname: select it with provider="ceph-rgw". \
+Virtual hosting of buckets needs rgw_dns_name (or zonegroup hostnames) configured on the server, so path-style is used. \
+Canned ACLs differ from AWS. Sources are the latest (development) docs. \
+TODO: unverified - region (the zonegroup name); the generic us-east-1 fallback applies. \
+TODO: unverified - behaviour with boto3 >= 1.36 default checksums; the generic when_required fallback applies. \
+TODO: unverified - object lock, conditional writes, CORS and SSE-C (not in the features table)."""
+sources = [
+    "https://docs.ceph.com/en/latest/radosgw/s3/",
+    "https://docs.ceph.com/en/latest/radosgw/config-ref/",
+]
+last_verified = 2026-12-10
+
+[[provider]]
+id = "huggingface"
+name = "Hugging Face Storage Buckets"
+endpoint_patterns = ['^([^.]+\.)?s3\.hf\.co$']
+default_region = "us-east-1"
+addressing_style = "path"
+request_checksum_calculation = "when_required"
+response_checksum_validation = "when_required"
+unsupported = ["acl", "versioning", "lifecycle", "sse_c", "multipart_copy"]
+notes = """
+The namespace goes in the hostname (<namespace>.s3.hf.co, recommended) or the path (s3.hf.co/<namespace>). \
+Headers for unsupported features are accepted but ignored. \
+If-Match / If-None-Match are honored on PutObject."""
+sources = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+last_verified = 2026-12-10

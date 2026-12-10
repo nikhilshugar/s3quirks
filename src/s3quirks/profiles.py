@@ -1,0 +1,171 @@
+"""Load and validate provider profiles from providers.toml."""
+
+import datetime
+import re
+import tomllib
+from dataclasses import dataclass
+from importlib import resources
+from pathlib import Path
+
+ADDRESSING_STYLES = ("virtual", "path", "auto")
+CHECKSUM_MODES = ("when_required", "when_supported")
+FEATURE_IDS = (
+    "object_lock",
+    "versioning",
+    "conditional_writes",
+    "checksum_headers",
+    "presigned_post",
+    "acl",
+    "lifecycle",
+    "cors",
+    "sse_c",
+    "multipart_copy",
+)
+
+_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+_STR_FIELDS = (
+    "region_from_host",
+    "default_region",
+    "addressing_style",
+    "request_checksum_calculation",
+    "response_checksum_validation",
+    "notes",
+)
+_LIST_FIELDS = ("endpoint_patterns", "unsupported", "sources")
+_KNOWN_KEYS = {"id", "name", "last_verified", *_STR_FIELDS, *_LIST_FIELDS}
+
+
+class ProfileError(ValueError):
+    """A provider profile is malformed."""
+
+
+@dataclass(frozen=True)
+class Profile:
+    """boto3 settings for one S3-compatible provider. None means "not set by this profile"."""
+
+    id: str
+    name: str
+    last_verified: datetime.date
+    endpoint_patterns: tuple[str, ...] = ()
+    region_from_host: str | None = None
+    default_region: str | None = None
+    addressing_style: str | None = None
+    request_checksum_calculation: str | None = None
+    response_checksum_validation: str | None = None
+    unsupported: tuple[str, ...] = ()
+    notes: str = ""
+    sources: tuple[str, ...] = ()
+
+
+def load_profiles(path: Path | str | None = None) -> dict[str, Profile]:
+    """Load profiles from `path`, or from the bundled providers.toml. Keyed by id."""
+    if path is None:
+        text = resources.files("s3quirks").joinpath("data", "providers.toml").read_text("utf-8")
+    else:
+        text = Path(path).read_text(encoding="utf-8")
+    return parse_profiles(text)
+
+
+def parse_profiles(text: str) -> dict[str, Profile]:
+    """Parse and validate providers.toml content."""
+    try:
+        data = tomllib.loads(text)
+    except tomllib.TOMLDecodeError as e:
+        raise ProfileError(f"invalid TOML: {e}") from e
+
+    extra = set(data) - {"provider"}
+    if extra:
+        raise ProfileError(f"unknown top-level keys: {sorted(extra)}")
+    entries = data.get("provider", [])
+    if not isinstance(entries, list):
+        raise ProfileError("'provider' must be an array of tables ([[provider]])")
+
+    profiles: dict[str, Profile] = {}
+    for entry in entries:
+        profile = profile_from_dict(entry)
+        if profile.id in profiles:
+            raise ProfileError(f"duplicate provider id {profile.id!r}")
+        profiles[profile.id] = profile
+    return profiles
+
+
+def profile_from_dict(entry: dict) -> Profile:
+    """Validate one [[provider]] table and build a Profile."""
+    if not isinstance(entry, dict):
+        raise ProfileError("each provider must be a table")
+
+    pid = entry.get("id")
+    if not isinstance(pid, str) or not _ID_RE.match(pid):
+        raise ProfileError(f"provider id must be lowercase letters, digits and dashes: {pid!r}")
+
+    def fail(message: str) -> ProfileError:
+        return ProfileError(f"provider {pid!r}: {message}")
+
+    unknown = set(entry) - _KNOWN_KEYS
+    if unknown:
+        raise fail(f"unknown keys {sorted(unknown)}")
+
+    name = entry.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise fail("'name' must be a non-empty string")
+
+    last_verified = entry.get("last_verified")
+    if isinstance(last_verified, datetime.datetime) or not isinstance(last_verified, datetime.date):
+        raise fail("'last_verified' must be a TOML date like 2026-12-10")
+
+    for key in _STR_FIELDS:
+        if key in entry and not isinstance(entry[key], str):
+            raise fail(f"{key!r} must be a string")
+    for key in _LIST_FIELDS:
+        value = entry.get(key, [])
+        if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+            raise fail(f"{key!r} must be a list of strings")
+
+    _check_choice(entry, "addressing_style", ADDRESSING_STYLES, fail)
+    _check_choice(entry, "request_checksum_calculation", CHECKSUM_MODES, fail)
+    _check_choice(entry, "response_checksum_validation", CHECKSUM_MODES, fail)
+
+    for feature in entry.get("unsupported", []):
+        if feature not in FEATURE_IDS:
+            raise fail(f"unknown feature id {feature!r} in 'unsupported'")
+
+    for pattern in entry.get("endpoint_patterns", []):
+        _compile(pattern, "endpoint_patterns", fail)
+    if "region_from_host" in entry:
+        regex = _compile(entry["region_from_host"], "region_from_host", fail)
+        if regex.groups < 1:
+            raise fail("'region_from_host' needs a capture group for the region")
+
+    sources = entry.get("sources", [])
+    if pid != "aws" and not sources:
+        raise fail("'sources' must list at least one official docs URL")
+    for url in sources:
+        if not url.startswith("https://"):
+            raise fail(f"source is not an https URL: {url!r}")
+
+    return Profile(
+        id=pid,
+        name=name,
+        last_verified=last_verified,
+        endpoint_patterns=tuple(entry.get("endpoint_patterns", [])),
+        region_from_host=entry.get("region_from_host"),
+        default_region=entry.get("default_region"),
+        addressing_style=entry.get("addressing_style"),
+        request_checksum_calculation=entry.get("request_checksum_calculation"),
+        response_checksum_validation=entry.get("response_checksum_validation"),
+        unsupported=tuple(entry.get("unsupported", [])),
+        notes=entry.get("notes", ""),
+        sources=tuple(sources),
+    )
+
+
+def _check_choice(entry: dict, key: str, allowed: tuple[str, ...], fail) -> None:
+    if key in entry and entry[key] not in allowed:
+        raise fail(f"{key!r} must be one of {list(allowed)}, got {entry[key]!r}")
+
+
+def _compile(pattern: str, key: str, fail) -> re.Pattern:
+    try:
+        return re.compile(pattern)
+    except re.error as e:
+        raise fail(f"bad regex in {key!r}: {pattern!r} ({e})") from e

@@ -1,0 +1,187 @@
+import datetime
+
+import pytest
+
+from s3quirks.profiles import (
+    FEATURE_IDS,
+    Profile,
+    ProfileError,
+    load_profiles,
+    parse_profiles,
+    profile_from_dict,
+)
+
+V01_PROVIDERS = {
+    "aws",
+    "cloudflare-r2",
+    "backblaze-b2",
+    "digitalocean-spaces",
+    "minio",
+    "ceph-rgw",
+    "huggingface",
+}
+
+DROP = object()  # marker: remove this key from the entry
+
+
+def valid_entry(**changes):
+    entry = {
+        "id": "example",
+        "name": "Example Storage",
+        "endpoint_patterns": [r"^s3(\.[a-z0-9-]+)?\.example\.com$"],
+        "region_from_host": r"^s3\.([a-z0-9-]+)\.example\.com$",
+        "default_region": "us-east-1",
+        "addressing_style": "path",
+        "request_checksum_calculation": "when_required",
+        "response_checksum_validation": "when_required",
+        "unsupported": ["object_lock"],
+        "notes": "",
+        "sources": ["https://docs.example.com/s3-compatibility"],
+        "last_verified": datetime.date(2026, 12, 10),
+    }
+    entry.update(changes)
+    return {k: v for k, v in entry.items() if v is not DROP}
+
+
+# --- the bundled data file ---
+
+
+def test_bundled_profiles_load():
+    profiles = load_profiles()
+    assert set(profiles) == V01_PROVIDERS
+    assert all(isinstance(p, Profile) for p in profiles.values())
+
+
+def test_bundled_non_aws_profiles_have_sources():
+    for profile in load_profiles().values():
+        if profile.id != "aws":
+            assert profile.sources, profile.id
+
+
+def test_bundled_aws_profile_changes_nothing():
+    aws = load_profiles()["aws"]
+    assert aws.addressing_style is None
+    assert aws.request_checksum_calculation is None
+    assert aws.response_checksum_validation is None
+    assert aws.default_region is None
+    assert aws.unsupported == ()
+
+
+def test_bundled_last_verified_not_in_future():
+    today = datetime.date.today()
+    for profile in load_profiles().values():
+        assert profile.last_verified <= today, profile.id
+
+
+# --- valid input ---
+
+
+def test_valid_entry_builds_profile():
+    profile = profile_from_dict(valid_entry())
+    assert profile.id == "example"
+    assert profile.endpoint_patterns == (r"^s3(\.[a-z0-9-]+)?\.example\.com$",)
+    assert profile.unsupported == ("object_lock",)
+    assert profile.last_verified == datetime.date(2026, 12, 10)
+
+
+def test_optional_fields_default_to_unset():
+    entry = {
+        "id": "minimal",
+        "name": "Minimal",
+        "sources": ["https://docs.example.com"],
+        "last_verified": datetime.date(2026, 12, 10),
+    }
+    profile = profile_from_dict(entry)
+    assert profile.addressing_style is None
+    assert profile.request_checksum_calculation is None
+    assert profile.endpoint_patterns == ()
+    assert profile.notes == ""
+
+
+def test_all_feature_ids_accepted():
+    profile = profile_from_dict(valid_entry(unsupported=list(FEATURE_IDS)))
+    assert profile.unsupported == FEATURE_IDS
+
+
+def test_aws_may_have_no_sources():
+    profile = profile_from_dict(valid_entry(id="aws", sources=DROP))
+    assert profile.sources == ()
+
+
+def test_profile_is_frozen():
+    profile = profile_from_dict(valid_entry())
+    with pytest.raises(AttributeError):
+        profile.name = "changed"
+
+
+def test_load_profiles_from_path(tmp_path):
+    path = tmp_path / "providers.toml"
+    path.write_text(
+        '[[provider]]\nid = "x"\nname = "X"\nsources = ["https://x.example"]\n'
+        "last_verified = 2026-12-10\n",
+        encoding="utf-8",
+    )
+    assert set(load_profiles(path)) == {"x"}
+
+
+# --- one bad profile per validation rule ---
+
+
+@pytest.mark.parametrize(
+    ("changes", "message"),
+    [
+        ({"id": DROP}, "provider id"),
+        ({"id": "Bad_ID"}, "provider id"),
+        ({"id": ""}, "provider id"),
+        ({"surprise": 1}, "unknown keys"),
+        ({"name": DROP}, "'name'"),
+        ({"name": "  "}, "'name'"),
+        ({"last_verified": DROP}, "'last_verified'"),
+        ({"last_verified": "2026-12-10"}, "'last_verified'"),
+        ({"last_verified": datetime.datetime(2026, 12, 10, 12, 0)}, "'last_verified'"),
+        ({"default_region": 5}, "'default_region' must be a string"),
+        ({"notes": ["a"]}, "'notes' must be a string"),
+        ({"sources": "https://docs.example.com"}, "'sources' must be a list"),
+        ({"endpoint_patterns": [1]}, "'endpoint_patterns' must be a list"),
+        ({"addressing_style": "dns"}, "'addressing_style' must be one of"),
+        ({"request_checksum_calculation": "always"}, "'request_checksum_calculation'"),
+        ({"response_checksum_validation": "never"}, "'response_checksum_validation'"),
+        ({"unsupported": ["teleport"]}, "unknown feature id"),
+        ({"endpoint_patterns": ["^s3(.example.com$"]}, "bad regex in 'endpoint_patterns'"),
+        ({"region_from_host": "^s3[.example.com$"}, "bad regex in 'region_from_host'"),
+        ({"region_from_host": r"^s3\.example\.com$"}, "capture group"),
+        ({"sources": []}, "at least one"),
+        ({"sources": DROP}, "at least one"),
+        ({"sources": ["http://docs.example.com"]}, "not an https URL"),
+    ],
+)
+def test_bad_entry_rejected(changes, message):
+    with pytest.raises(ProfileError, match=message):
+        profile_from_dict(valid_entry(**changes))
+
+
+def test_entry_must_be_table():
+    with pytest.raises(ProfileError, match="must be a table"):
+        profile_from_dict(["not", "a", "table"])
+
+
+def test_invalid_toml_rejected():
+    with pytest.raises(ProfileError, match="invalid TOML"):
+        parse_profiles("[[provider]\nid = ")
+
+
+def test_unknown_top_level_key_rejected():
+    with pytest.raises(ProfileError, match="unknown top-level keys"):
+        parse_profiles("version = 1\n")
+
+
+def test_provider_must_be_array_of_tables():
+    with pytest.raises(ProfileError, match="array of tables"):
+        parse_profiles('[provider]\nid = "x"\n')
+
+
+def test_duplicate_ids_rejected():
+    block = '[[provider]]\nid = "x"\nname = "X"\nsources = ["https://x.example"]\n'
+    block += "last_verified = 2026-12-10\n"
+    with pytest.raises(ProfileError, match="duplicate provider id 'x'"):
+        parse_profiles(block + block)
