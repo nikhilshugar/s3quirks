@@ -1,0 +1,235 @@
+# s3quirks - build spec
+
+## What it is
+
+A small Python library (plus a CLI) that:
+
+1. Returns a correctly configured boto3 S3 client for any S3-compatible provider (Cloudflare R2, Backblaze B2, MinIO, Ceph RGW, ...).
+2. Adds a plain-English cause and fix to the cryptic errors those providers return.
+
+### The problem it solves
+
+Each S3-compatible provider needs slightly different boto3 settings (addressing style, region, checksum behaviour). Since boto3/botocore 1.36, the SDK sends new checksum headers by default. Many non-AWS providers reject them, often with a misleading `SignatureDoesNotMatch`. Every project currently works this out alone: Litestream, Strapi and Hugging Face's docs each keep their own provider table. s3quirks packages that knowledge once, as data, with a source link for every setting.
+
+### Non-goals (v0.1)
+
+- Not a conformance test suite (ceph/s3-tests and msst-s3 already exist).
+- Not a new S3 client. It only configures boto3.
+- S3 only. No other AWS services.
+- No async (aiobotocore) support and no Go port yet. See "Later" at the bottom.
+
+## Target user experience
+
+```python
+import s3quirks
+
+s3 = s3quirks.client(endpoint_url="https://<provider-endpoint>")
+s3.put_object(Bucket="my-bucket", Key="hello.txt", Body=b"hi")
+```
+
+For people who build their own clients:
+
+```python
+import boto3
+import s3quirks
+
+cfg = s3quirks.config_for("https://<provider-endpoint>")
+s3 = boto3.client("s3", endpoint_url="https://<provider-endpoint>", config=cfg)
+s3quirks.install(s3)  # optional: turns on error explanations
+```
+
+When something fails, the normal traceback gets an extra note:
+
+```
+botocore.exceptions.ClientError: An error occurred (SignatureDoesNotMatch) when calling the PutObject operation: ...
+s3quirks: This provider likely rejects the checksum headers boto3 >= 1.36 sends by default.
+s3quirks: Fix: create the client with s3quirks.client(...), or pass
+          Config(request_checksum_calculation="when_required", response_checksum_validation="when_required").
+```
+
+## Tech choices
+
+- Python 3.11+ (needs `tomllib` and `BaseException.add_note`). CI matrix: 3.11, 3.12, 3.13, 3.14.
+- Runtime dependency: `boto3` only. Nothing else.
+- Dev tools: uv, pytest, ruff, botocore `Stubber` for unit tests.
+- Build backend: hatchling, `src/` layout.
+- CLI: `argparse` (no click or typer).
+- License: MIT.
+- Must work on Windows, macOS and Linux (use `pathlib`, no bash-only dev scripts).
+
+## Repo layout
+
+```
+s3quirks/
+  pyproject.toml
+  README.md
+  LICENSE
+  CHANGELOG.md
+  CONTRIBUTING.md
+  SPEC.md
+  src/s3quirks/
+    __init__.py        # public API: client, config_for, detect, install, explain, Profile
+    profiles.py        # load + validate providers.toml
+    detect.py          # endpoint URL -> Profile
+    factory.py         # config_for(), client()
+    explain.py         # error rules + install()
+    probe.py           # live checks (F7)
+    cli.py             # `s3quirks` command
+    data/providers.toml
+  scripts/
+    gen_provider_table.py
+  tests/
+  .github/workflows/
+    ci.yml
+    release.yml
+```
+
+## Provider profiles (`src/s3quirks/data/providers.toml`)
+
+Schema (values below are placeholders, not facts):
+
+```toml
+[[provider]]
+id = "example"
+name = "Example Storage"
+endpoint_patterns = ['^s3(\.[a-z0-9-]+)?\.example\.com$']  # regex, matched against the hostname
+region_from_host = '^s3\.([a-z0-9-]+)\.example\.com$'      # optional, capture group 1 = region
+default_region = "us-east-1"                                 # optional
+addressing_style = "path"                                    # "virtual" | "path" | "auto"
+request_checksum_calculation = "when_required"               # "when_required" | "when_supported"
+response_checksum_validation = "when_required"               # "when_required" | "when_supported"
+unsupported = ["object_lock"]                                # feature ids, see list below
+notes = ""
+sources = ["https://docs.example.com/s3-compatibility"]      # official docs only
+last_verified = 2026-12-10
+```
+
+Feature ids allowed in `unsupported`: `object_lock`, `versioning`, `conditional_writes`, `checksum_headers`, `presigned_post`, `acl`, `lifecycle`, `cors`, `sse_c`, `multipart_copy`.
+
+### v0.1 providers
+
+`aws`, `cloudflare-r2`, `backblaze-b2`, `digitalocean-spaces`, `minio`, `ceph-rgw`, `huggingface`.
+
+### Rules for filling in profiles
+
+- Every value must come from the provider's official public docs. Put each URL in `sources`.
+- If the docs don't say, leave the field out. The generic fallback (below) then applies.
+- Never guess. Unclear points go in `notes` as `TODO: unverified - ...`.
+- `aws` is the baseline: it changes nothing from boto3's defaults.
+
+### Starting sources
+
+- AWS SDK data integrity settings: https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html
+- boto3 checksum breaking change: https://github.com/boto/boto3/issues/4392
+- Hugging Face S3 compatibility (documents path style, `when_required`, `us-east-1`): https://huggingface.co/docs/hub/storage-buckets-s3
+- Cloudflare R2 S3 API compatibility: https://developers.cloudflare.com/r2/api/s3/api/
+- Litestream's provider auto-detection (endpoint patterns for MinIO and R2): https://litestream.io/guides/s3-compatible/
+- Strapi's provider table (path style per provider): https://docs.strapi.io/cms/configurations/media-library-providers/amazon-s3
+
+Find the official S3 compatibility page for every other provider.
+
+## Behaviour
+
+### AWS endpoints
+
+If `endpoint_url` is `None`, or the host ends with `amazonaws.com`, change nothing. Never weaken AWS's integrity defaults.
+
+### Generic fallback (unknown, non-AWS endpoint)
+
+- Checksums: `when_required` for both settings.
+- Addressing: `path` if the host is an IP address or `localhost`, or the URL has an explicit port other than 80/443. Otherwise `auto`.
+- Region: the user's value if given, else `us-east-1`.
+
+### Precedence (highest first)
+
+1. Values the user passes explicitly (`config=`, `region_name=`). Use `Config.merge()` so user values win.
+2. Settings the user already made in env vars or `~/.aws/config`: `AWS_REQUEST_CHECKSUM_CALCULATION`, `AWS_RESPONSE_CHECKSUM_VALIDATION`, `AWS_REGION` / `AWS_DEFAULT_REGION` and their shared-config equivalents. Read them through the botocore session and don't override them.
+3. The matched provider profile.
+4. The generic fallback.
+
+`provider="minio"` forces a profile, for providers behind custom domains (e.g. MinIO at `https://storage.mycompany.com`).
+
+## Features - build in order, one at a time
+
+### F1 - Scaffold
+
+`pyproject.toml` (hatchling, `src/` layout, `s3quirks` console script), MIT `LICENSE`, ruff config, empty package, one smoke test, `ci.yml` (ruff + pytest on Python 3.11-3.14, ubuntu + windows), README stub.
+
+**Done when:** `uv run pytest` and `uv run ruff check .` pass, `uv run s3quirks --version` prints the version.
+
+### F2 - Profiles
+
+`profiles.py`: a frozen `Profile` dataclass, a TOML loader, validation (allowed enum values, allowed feature ids, regexes compile, `sources` not empty for non-AWS entries, `last_verified` present). Fill `providers.toml` with the v0.1 providers, following the rules above.
+
+**Done when:** all profiles load and validate, tests cover a bad profile for every validation rule, and every non-AWS value is traceable to a URL in `sources`.
+
+### F3 - Detection
+
+`detect(endpoint_url) -> Profile | None` matches the hostname against `endpoint_patterns`. Extract the region with `region_from_host` when present. Unknown non-AWS endpoints return the generic fallback profile (`id = "custom"`).
+
+**Done when:** a table-driven test covers each provider (with and without a region in the host), AWS, IP addresses, localhost with a port, and an unknown domain.
+
+### F4 - Client factory
+
+`config_for(endpoint_url, *, provider=None, config=None, session=None) -> botocore.config.Config` and `client(endpoint_url=None, *, provider=None, region_name=None, config=None, session=None, explain_errors=True, **kwargs)`, which returns `boto3.client("s3", ...)`. Apply the precedence rules exactly.
+
+**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback) and that AWS endpoints get no changes.
+
+### F5 - Error explainer
+
+`explain(exc) -> str | None` returns a hint for a known failure. `install(client)` makes every matching `ClientError` (and endpoint errors) raised by that client carry the hint through `exc.add_note()`, each line prefixed `s3quirks:`. Use botocore's event system if it can do this cleanly; otherwise wrap the client's methods. Never change the exception type or swallow an exception. `client(..., explain_errors=True)` calls `install` automatically.
+
+Rules for v0.1:
+
+| Id | Trigger | Hint |
+|---|---|---|
+| R1 checksum | Non-AWS endpoint, effective request checksum mode is `when_supported`, error code in {`SignatureDoesNotMatch`, `InvalidArgument`, `BadDigest`, `XAmzContentSHA256Mismatch`, `NotImplemented`, `InvalidRequest`} on an upload, or a message mentioning checksum / `aws-chunked` | Provider likely rejects the default checksum headers. Show the `when_required` fix. |
+| R2 region | `AuthorizationHeaderMalformed`, `PermanentRedirect` or `IllegalLocationConstraintException` | Region mismatch. Show the region from the error body if present. |
+| R3 addressing | Connection/DNS error where the host starts with the bucket name | Virtual-host addressing failed. Try `addressing_style="path"`. |
+| R4 unsupported | `NotImplemented` or `MethodNotAllowed` on an operation that maps to a feature in the profile's `unsupported` list | "<Provider> doesn't support <feature>", plus the source link. |
+| R5 wrong endpoint | `InvalidAccessKeyId` with no `endpoint_url` (talking to AWS) | If these keys belong to another provider, pass `endpoint_url`. |
+
+**Done when:** each rule has a positive and a negative test (botocore `Stubber`), and an unrelated error gets no note.
+
+### F6 - CLI
+
+- `s3quirks detect <endpoint_url>`: matched profile and the settings it would apply.
+- `s3quirks profiles`: list providers with `last_verified` dates.
+- `s3quirks explain "<error text>"`: run the rules against a pasted error message.
+- `--json` on every command. Exit code 0 on success, 2 on bad input.
+
+**Done when:** each command has a test using captured output.
+
+### F7 - Probe
+
+`s3quirks probe --endpoint URL --bucket NAME [--region R] [--multipart] [--json]` checks a live provider with credentials from the normal boto3 chain. It uses an existing bucket only (never creates buckets), writes only under `s3quirks-probe-<random>/` and deletes everything it wrote, even when a check fails.
+
+Checks:
+
+1. Auth and reachability (HeadBucket)
+2. Virtual-host vs path addressing
+3. PUT with boto3's default checksums (`when_supported`)
+4. GET with response checksum validation on
+5. Conditional write: second PUT with `If-None-Match: *` on the same key is enforced (412), ignored, or rejected
+6. Presigned GET URL works
+7. Optional `--multipart`: 2-part upload (5 MiB + 1 byte). Off by default because it uploads data.
+
+Output: a results table, a suggested `botocore.config.Config(...)` snippet, and a ready-to-paste TOML profile block for contributing.
+
+**Done when:** unit tests cover result interpretation (mocked responses), and an integration test (marked `@pytest.mark.integration`, skipped by default) runs against a local S3-compatible server in Docker. Check that the chosen server still publishes images (e.g. SeaweedFS or Garage) before using it.
+
+### F8 - Docs and release
+
+- README: a one-paragraph problem statement, the 3-line quickstart, a before/after traceback, a provider table generated from the TOML by `scripts/gen_provider_table.py` between `<!-- providers:start -->` / `<!-- providers:end -->` markers, and a "How it decides" section explaining the precedence rules.
+- CONTRIBUTING: how to add or update a provider (official sources required, run `s3quirks probe`, paste the output in the PR).
+- CHANGELOG with 0.1.0.
+- `release.yml`: on a pushed `v*` tag, build and publish to PyPI with trusted publishing (no API tokens in the repo).
+
+**Done when:** the README table matches the TOML (test this), `uv build` produces a wheel and sdist, and a test install from the wheel imports and runs `s3quirks --version`.
+
+## Later (not v0.1)
+
+- aiobotocore support (the async client behind s3fs)
+- A community results matrix built from submitted probe outputs
+- More providers
+- A Go module for aws-sdk-go-v2, which had the same checksum break
