@@ -3,6 +3,7 @@
 import dataclasses
 import functools
 import ipaddress
+import os
 import re
 from urllib.parse import urlsplit
 
@@ -57,6 +58,32 @@ def detect(endpoint_url: str | None) -> Profile | None:
         if any(re.fullmatch(pattern, host) for pattern in profile.endpoint_patterns):
             return with_host_region(profile, host)
     return custom_profile(host, port)
+
+
+def is_disabled() -> bool:
+    """True when the S3QUIRKS_DISABLE=1 kill switch is set."""
+    return os.environ.get("S3QUIRKS_DISABLE") == "1"
+
+
+def find_profile(endpoint_url: str | None, provider: str | None = None) -> Profile | None:
+    """The profile for `endpoint_url`, or the one named by `provider` (for custom domains).
+
+    Returns None when `endpoint_url` is None (plain AWS). Raises ValueError for an unknown
+    provider, a provider without an endpoint, or a provider forced onto an AWS endpoint.
+    """
+    if endpoint_url is None:
+        if provider not in (None, "aws"):
+            raise ValueError(f"provider={provider!r} needs an endpoint_url")
+        return None
+    detected = detect(endpoint_url)
+    if provider is None or provider == detected.id:
+        return detected
+    if detected.id == "aws":
+        raise ValueError(
+            "this is an AWS endpoint; s3quirks never changes AWS settings, so it can't be "
+            f"treated as provider={provider!r}"
+        )
+    return profile_for(endpoint_url, provider)
 
 
 def profile_for(endpoint_url: str, provider: str) -> Profile:

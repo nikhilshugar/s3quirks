@@ -1,7 +1,6 @@
 """config_for() and client(): boto3 settings for S3-compatible endpoints."""
 
 import ipaddress
-import os
 import warnings
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
@@ -11,7 +10,8 @@ import botocore.session
 from botocore.config import Config
 from botocore.configprovider import ConfigChainFactory
 
-from s3quirks.detect import detect, fallback_addressing_style, parse_endpoint, profile_for
+from s3quirks.detect import fallback_addressing_style, find_profile, is_disabled, parse_endpoint
+from s3quirks.explain import install
 from s3quirks.profiles import Profile
 
 FALLBACK_REGION = "us-east-1"
@@ -60,11 +60,6 @@ class Settings:
         return not self.sources
 
 
-def is_disabled() -> bool:
-    """True when the S3QUIRKS_DISABLE=1 kill switch is set."""
-    return os.environ.get("S3QUIRKS_DISABLE") == "1"
-
-
 def resolve(
     endpoint_url: str | None,
     *,
@@ -76,7 +71,7 @@ def resolve(
     """Decide every setting for `endpoint_url` by the precedence rules in SPEC.md."""
     if is_disabled():
         return Settings()
-    profile = _find_profile(endpoint_url, provider)
+    profile = find_profile(endpoint_url, provider)
     if profile is None or profile.id == "aws":
         return Settings(profile=profile)
 
@@ -141,10 +136,13 @@ def client(
     region_name: str | None = None,
     config: Config | None = None,
     session=None,
-    explain_errors: bool = True,  # used once error explanations exist
+    explain_errors: bool = True,
     **kwargs,
 ):
-    """`boto3.client("s3", ...)` configured for `endpoint_url`. Extra kwargs pass through."""
+    """`boto3.client("s3", ...)` configured for `endpoint_url`. Extra kwargs pass through.
+
+    With `explain_errors`, errors from the client get s3quirks hints as notes (see install()).
+    """
     boto3_session = _boto3_session(session)
     if is_disabled():
         return boto3_session.client(
@@ -158,13 +156,16 @@ def client(
         config=config,
         session=boto3_session,
     )
-    return boto3_session.client(
+    s3 = boto3_session.client(
         "s3",
         endpoint_url=endpoint_url,
         region_name=region_name,
         config=build_config(settings, config),
         **kwargs,
     )
+    if explain_errors:
+        install(s3, provider=provider)
+    return s3
 
 
 def build_config(settings: Settings, config: Config | None) -> Config | None:
@@ -202,22 +203,6 @@ def warn_if_insecure(endpoint_url: str | None) -> None:
         UserWarning,
         stacklevel=3,
     )
-
-
-def _find_profile(endpoint_url: str | None, provider: str | None) -> Profile | None:
-    if endpoint_url is None:
-        if provider not in (None, "aws"):
-            raise ValueError(f"provider={provider!r} needs an endpoint_url")
-        return None
-    detected = detect(endpoint_url)
-    if provider is None or provider == detected.id:
-        return detected
-    if detected.id == "aws":
-        raise ValueError(
-            "this is an AWS endpoint; s3quirks never changes AWS settings, so it can't be "
-            f"treated as provider={provider!r}"
-        )
-    return profile_for(endpoint_url, provider)
 
 
 def _first(sources: dict[str, str], name: str, *candidates: tuple[str | None, str]) -> str:

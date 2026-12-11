@@ -28,33 +28,6 @@ CUSTOM = "https://storage.example.net"
 # s3quirks.detect is shadowed by the detect() function, so fetch the module itself.
 detect_module = importlib.import_module("s3quirks.detect")
 
-AWS_ENV = (
-    "AWS_REGION",
-    "AWS_DEFAULT_REGION",
-    "AWS_PROFILE",
-    "AWS_DEFAULT_PROFILE",
-    "AWS_REQUEST_CHECKSUM_CALCULATION",
-    "AWS_RESPONSE_CHECKSUM_VALIDATION",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN",
-    "S3QUIRKS_DISABLE",
-)
-
-
-@pytest.fixture(autouse=True)
-def aws_config_file(monkeypatch, tmp_path):
-    """Isolate every test from the developer's real AWS env vars and ~/.aws files."""
-    for name in AWS_ENV:
-        monkeypatch.delenv(name, raising=False)
-    config_file = tmp_path / "config"
-    config_file.write_text("", encoding="utf-8")
-    monkeypatch.setenv("AWS_CONFIG_FILE", str(config_file))
-    monkeypatch.setenv("AWS_SHARED_CREDENTIALS_FILE", str(tmp_path / "credentials"))
-    monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
-    monkeypatch.setattr(boto3, "DEFAULT_SESSION", None)
-    return config_file
-
 
 def shared_config(path, **values):
     lines = ["[default]"] + [f"{key} = {value}" for key, value in values.items()]
@@ -327,11 +300,13 @@ def test_warning_never_contains_userinfo():
 @pytest.fixture
 def captured_client_kwargs(monkeypatch):
     calls = []
+    real_client = boto3.session.Session.client
 
-    def fake_client(self, service_name, **kwargs):
+    def recording_client(self, service_name, **kwargs):
         calls.append((service_name, kwargs))
+        return real_client(self, service_name, **kwargs)
 
-    monkeypatch.setattr(boto3.session.Session, "client", fake_client)
+    monkeypatch.setattr(boto3.session.Session, "client", recording_client)
     return calls
 
 
@@ -359,9 +334,9 @@ def test_kill_switch_config_for(monkeypatch):
 
 def test_kill_switch_client_is_plain_boto3(monkeypatch, captured_client_kwargs):
     monkeypatch.setenv("S3QUIRKS_DISABLE", "1")
-    s3quirks.client(B2, region_name="r", read_timeout=1)
+    s3quirks.client(B2, region_name="r", use_ssl=True)
     assert captured_client_kwargs == [
-        ("s3", {"endpoint_url": B2, "region_name": "r", "config": None, "read_timeout": 1})
+        ("s3", {"endpoint_url": B2, "region_name": "r", "config": None, "use_ssl": True})
     ]
 
 
