@@ -92,10 +92,10 @@ def test_ci_runs_the_integration_test_on_a_pinned_image():
     assert 'S3QUIRKS_IT_REQUIRED: "1"' in text  # a skip would hide a broken setup
 
 
-def test_dependabot_covers_actions_and_pip():
+def test_dependabot_covers_actions_and_uv():
     text = (ROOT / ".github" / "dependabot.yml").read_text(encoding="utf-8")
     assert "package-ecosystem: github-actions" in text
-    assert "package-ecosystem: pip" in text
+    assert "package-ecosystem: uv" in text
 
 
 # --- the checker itself catches each rule ---
