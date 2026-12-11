@@ -1,7 +1,8 @@
 """Configure boto3 correctly for S3-compatible providers and explain their errors."""
 
+from s3quirks.detect import detect
 from s3quirks.profiles import Profile
 
 __version__ = "0.1.0.dev0"
 
-__all__ = ["Profile", "__version__"]
+__all__ = ["Profile", "__version__", "detect"]

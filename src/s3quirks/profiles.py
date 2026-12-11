@@ -71,7 +71,7 @@ class Profile:
 
     id: str
     name: str
-    last_verified: datetime.date
+    last_verified: datetime.date | None  # None only for the built-in "custom" fallback
     endpoint_patterns: tuple[str, ...] = ()
     region_from_host: str | None = None
     default_region: str | None = None
