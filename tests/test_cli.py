@@ -348,6 +348,7 @@ def test_no_option_accepts_credentials():
         for action in parser._actions:
             names += [*action.option_strings, action.dest]
     assert "--endpoint" in names  # the walk really reaches the subcommands
+    assert "--bucket" in names and "--multipart" in names  # including probe
     for name in names:
         for word in ("key", "secret", "token", "password", "credential"):
             assert word not in name.lower(), name

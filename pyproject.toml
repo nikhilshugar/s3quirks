@@ -37,6 +37,7 @@ packages = ["src/s3quirks"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = ["integration: needs a live S3-compatible server (skipped unless configured)"]
 
 [tool.ruff]
 line-length = 100

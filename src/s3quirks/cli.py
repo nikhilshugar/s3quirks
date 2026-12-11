@@ -10,7 +10,7 @@ import json
 import sys
 import textwrap
 
-from s3quirks import __version__
+from s3quirks import __version__, probe
 from s3quirks.detect import parse_endpoint, provider_ids
 from s3quirks.explain import NOTE_PREFIX, explain, parse_error
 from s3quirks.factory import CHECKSUM_SETTINGS, resolve
@@ -58,6 +58,27 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_json_option(explain_cmd)
     explain_cmd.set_defaults(run=run_explain)
+
+    probe_cmd = commands.add_parser(
+        "probe",
+        help="check a live endpoint with your boto3 credentials",
+        description=(
+            "Check how a live endpoint behaves, using credentials from the normal boto3 chain "
+            "(env vars, ~/.aws files, ...). Uses an existing bucket, writes only under a new "
+            "s3quirks-probe-<random>/ prefix and deletes everything it wrote. "
+            "Exit code 1 when a check fails."
+        ),
+    )
+    probe_cmd.add_argument("--endpoint", metavar="URL", required=True, help="the endpoint_url")
+    probe_cmd.add_argument("--bucket", metavar="NAME", required=True, help="an existing bucket")
+    probe_cmd.add_argument("--region", metavar="R", help="region to sign requests for")
+    probe_cmd.add_argument(
+        "--multipart",
+        action="store_true",
+        help="also test a 2-part multipart upload (uploads 5 MiB + 1 byte)",
+    )
+    add_json_option(probe_cmd)
+    probe_cmd.set_defaults(run=run_probe)
     return parser
 
 
@@ -72,11 +93,10 @@ def main(argv: list[str] | None = None) -> int:
         parser.print_help()
         return 0
     try:
-        args.run(args)
+        return args.run(args) or 0
     except (BadInput, ValueError) as e:
         print(f"s3quirks {args.command}: error: {e}", file=sys.stderr)
         return 2
-    return 0
 
 
 # --- detect ---
@@ -173,6 +193,49 @@ def run_explain(args) -> None:
             "Tip: pass --endpoint (and --provider for a custom domain) so the rules that "
             "depend on the provider can run."
         )
+
+
+# --- probe ---
+
+
+def run_probe(args) -> int:
+    report = probe.run_probe(
+        args.endpoint, args.bucket, region=args.region, multipart=args.multipart
+    )
+    if args.json:
+        print_json(report.to_dict())
+        return 1 if report.failed else 0
+
+    print(f"Endpoint host:  {report.endpoint_host}")
+    print(f"Provider:       {report.provider_name} ({report.provider_id})")
+    print(f"Bucket:         {report.bucket}")
+    print(f"Region:         {report.region or '(boto3 default)'}")
+    print(f"Test prefix:    {report.prefix}")
+    print()
+    name_width = max(len(check.name) for check in report.checks)
+    print(f"#  {'CHECK':<{name_width}}  RESULT  DETAILS")
+    for check in report.checks:
+        print(f"{check.number}  {check.name:<{name_width}}  {check.status:<6}  {check.detail}")
+    print()
+    if report.cleanup_errors:
+        print("Cleanup problems (delete these yourself):")
+        for error in report.cleanup_errors:
+            print(f"  {error}")
+    else:
+        print(f"Cleanup: deleted {report.deleted} test object(s).")
+
+    if report.is_aws:
+        print("s3quirks changes nothing for AWS endpoints, so there is no config to suggest.")
+    elif not report.has_suggestion:
+        print("No suggested settings: the checks that decide them did not run.")
+    else:
+        print()
+        print("Suggested boto3 config:")
+        print(textwrap.indent(report.config_snippet(), "    "))
+        print()
+        print("Profile block for providers.toml (back every value with official docs):")
+        print(textwrap.indent(report.toml_block(), "    "))
+    return 1 if report.failed else 0
 
 
 # --- helpers ---
