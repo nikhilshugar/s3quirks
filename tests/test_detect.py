@@ -4,7 +4,8 @@ from s3quirks import detect
 from s3quirks.detect import parse_endpoint
 from s3quirks.profiles import AWS_SAMPLE_HOSTS
 
-# (endpoint_url, expected profile id, expected default_region, expected addressing_style)
+# (endpoint_url, expected profile id, expected region, expected addressing_style)
+# "region" is the hostname region if there is one, else the profile's default_region.
 CASES = [
     # AWS: changes nothing, so no region or addressing from the profile
     ("https://s3.amazonaws.com", "aws", None, None),
@@ -39,8 +40,19 @@ CASES = [
 def test_detect(url, profile_id, region, addressing):
     profile = detect(url)
     assert profile.id == profile_id
-    assert profile.default_region == region
+    assert (profile.host_region or profile.default_region) == region
     assert profile.addressing_style == addressing
+
+
+def test_hostname_region_is_kept_apart_from_default_region():
+    profile = detect("https://s3.us-west-004.backblazeb2.com")
+    assert profile.host_region == "us-west-004"
+    assert profile.default_region is None
+
+
+def test_profiles_without_region_in_host_have_no_host_region():
+    assert detect("https://abc123.r2.cloudflarestorage.com").host_region is None
+    assert detect("https://storage.example.net").host_region is None
 
 
 def test_no_endpoint_means_plain_aws():
@@ -54,8 +66,8 @@ def test_custom_profile_uses_safe_checksums():
 
 
 def test_region_from_host_does_not_change_cached_profiles():
-    assert detect("https://s3.us-west-004.backblazeb2.com").default_region == "us-west-004"
-    assert detect("https://s3.us-east-005.backblazeb2.com").default_region == "us-east-005"
+    assert detect("https://s3.us-west-004.backblazeb2.com").host_region == "us-west-004"
+    assert detect("https://s3.us-east-005.backblazeb2.com").host_region == "us-east-005"
 
 
 # --- S2: never change AWS ---
@@ -65,6 +77,7 @@ def test_region_from_host_does_not_change_cached_profiles():
 def test_every_aws_host_detects_as_aws(host):
     profile = detect(f"https://{host}")
     assert profile.id == "aws"
+    assert profile.host_region is None
     assert profile.default_region is None
     assert profile.addressing_style is None
     assert profile.request_checksum_calculation is None
@@ -103,11 +116,11 @@ def test_tricky_urls(url, profile_id):
 
 
 def test_uppercase_host_gives_lowercase_region():
-    assert detect("https://S3.US-WEST-004.BACKBLAZEB2.COM").default_region == "us-west-004"
+    assert detect("https://S3.US-WEST-004.BACKBLAZEB2.COM").host_region == "us-west-004"
 
 
 def test_trailing_dot_keeps_region():
-    assert detect("https://nyc3.digitaloceanspaces.com.").default_region == "nyc3"
+    assert detect("https://nyc3.digitaloceanspaces.com.").host_region == "nyc3"
 
 
 def _hostname_of_length(length):

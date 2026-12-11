@@ -150,6 +150,16 @@ If `endpoint_url` is `None`, or the host is `amazonaws.com` / `amazonaws.com.cn`
 3. The matched provider profile.
 4. The generic fallback.
 
+**Region is the exception.** A region read from the endpoint hostname (`region_from_host`) beats env vars and shared config, because those are usually set for AWS. Order for region only:
+
+1. The `region_name` argument (or `region_name` in the user's `config`).
+2. The region from the hostname.
+3. `AWS_REGION`, then `AWS_DEFAULT_REGION`, then the shared config `region`.
+4. The profile's `default_region`.
+5. `us-east-1`.
+
+`detect()` returns the hostname region in `Profile.host_region`, separate from `default_region`, so the two can have different precedence. The factory records where every setting came from (argument, config, hostname, environment or shared config, profile, fallback).
+
 `provider="minio"` forces a profile, for providers behind custom domains (e.g. MinIO at `https://storage.mycompany.com`).
 
 ## Security
@@ -192,7 +202,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 ### F3 - Detection
 
-`detect(endpoint_url) -> Profile | None` matches the hostname against `endpoint_patterns`. Extract the region with `region_from_host` when present. Unknown non-AWS endpoints return the generic fallback profile (`id = "custom"`).
+`detect(endpoint_url) -> Profile | None` matches the hostname against `endpoint_patterns`. Extract the region with `region_from_host` when present and return it as `host_region`. Unknown non-AWS endpoints return the generic fallback profile (`id = "custom"`).
 
 **Done when:** a table-driven test covers each provider (with and without a region in the host), AWS, IP addresses, localhost with a port, and an unknown domain, plus the S1 tricky-URL tests and the S2 AWS host tests.
 
@@ -200,7 +210,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 `config_for(endpoint_url, *, provider=None, config=None, session=None) -> botocore.config.Config` and `client(endpoint_url=None, *, provider=None, region_name=None, config=None, session=None, explain_errors=True, **kwargs)`, which returns `boto3.client("s3", ...)`. Apply the precedence rules exactly.
 
-**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback), that AWS endpoints get no changes (S2), the TLS rules (S6) and the kill switch (S7).
+**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback), every step of the region order (including `AWS_REGION=us-east-1` with a Backblaze hostname still getting the hostname's region), that AWS endpoints get no changes (S2), the TLS rules (S6) and the kill switch (S7).
 
 ### F5 - Error explainer
 

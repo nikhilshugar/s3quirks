@@ -81,6 +81,9 @@ class Profile:
     unsupported: tuple[str, ...] = ()
     notes: str = ""
     sources: tuple[str, ...] = ()
+    # Set by detect(), never by providers.toml: the region read from the endpoint hostname with
+    # region_from_host. Kept apart from default_region because it has a higher precedence.
+    host_region: str | None = None
 
 
 def load_profiles(path: Path | str | None = None) -> dict[str, Profile]:

@@ -16,6 +16,11 @@ def _bundled_profiles() -> tuple[Profile, ...]:
     return tuple(load_profiles().values())
 
 
+def provider_ids() -> list[str]:
+    """Ids of the bundled provider profiles."""
+    return [profile.id for profile in _bundled_profiles()]
+
+
 def parse_endpoint(endpoint_url: str) -> tuple[str, int | None]:
     """Return (hostname, explicit port) for an endpoint URL.
 
@@ -27,7 +32,8 @@ def parse_endpoint(endpoint_url: str) -> tuple[str, int | None]:
     if host.endswith("."):
         host = host[:-1]
     if parts.scheme.lower() not in ("http", "https") or not host:
-        raise ValueError(f"endpoint_url must look like https://host, got {endpoint_url!r}")
+        # The URL is not echoed back: it could carry credentials as userinfo.
+        raise ValueError("endpoint_url must look like https://host")
     if len(host) > MAX_HOSTNAME_LENGTH:
         raise ValueError(f"hostname is longer than {MAX_HOSTNAME_LENGTH} characters")
     try:
@@ -42,15 +48,27 @@ def detect(endpoint_url: str | None) -> Profile | None:
 
     Returns None when `endpoint_url` is None (plain AWS). Unknown non-AWS endpoints get the
     generic fallback profile (id "custom"). When the matched profile has `region_from_host`,
-    the region found in the hostname is returned as `default_region`.
+    the region found in the hostname is returned as `host_region`.
     """
     if endpoint_url is None:
         return None
     host, port = parse_endpoint(endpoint_url)
     for profile in _bundled_profiles():
         if any(re.fullmatch(pattern, host) for pattern in profile.endpoint_patterns):
-            return _with_region_from_host(profile, host)
+            return with_host_region(profile, host)
     return custom_profile(host, port)
+
+
+def profile_for(endpoint_url: str, provider: str) -> Profile:
+    """The profile with id `provider`, applied to `endpoint_url` (for custom domains)."""
+    host, port = parse_endpoint(endpoint_url)
+    if provider == "custom":
+        return custom_profile(host, port)
+    for profile in _bundled_profiles():
+        if profile.id == provider:
+            return with_host_region(profile, host)
+    known = ", ".join([*provider_ids(), "custom"])
+    raise ValueError(f"unknown provider {provider!r}; known providers: {known}")
 
 
 def custom_profile(host: str, port: int | None) -> Profile:
@@ -60,26 +78,32 @@ def custom_profile(host: str, port: int | None) -> Profile:
         name="Custom S3-compatible endpoint",
         last_verified=None,
         default_region="us-east-1",
-        addressing_style="path" if _prefers_path_style(host, port) else "auto",
+        addressing_style=fallback_addressing_style(host, port),
         request_checksum_calculation="when_required",
         response_checksum_validation="when_required",
         notes="Unknown non-AWS endpoint: generic fallback settings.",
     )
 
 
-def _with_region_from_host(profile: Profile, host: str) -> Profile:
-    if profile.region_from_host:
-        match = re.fullmatch(profile.region_from_host, host)
-        if match and match.group(1):
-            return dataclasses.replace(profile, default_region=match.group(1))
-    return profile
+def fallback_addressing_style(host: str, port: int | None) -> str:
+    """Addressing style "path" for IPs, localhost and non-standard ports, else "auto"."""
+    if host == "localhost" or port not in (None, 80, 443) or is_ip_address(host):
+        return "path"
+    return "auto"
 
 
-def _prefers_path_style(host: str, port: int | None) -> bool:
-    if host == "localhost" or port not in (None, 80, 443):
-        return True
+def is_ip_address(host: str) -> bool:
     try:
         ipaddress.ip_address(host)
     except ValueError:
         return False
     return True
+
+
+def with_host_region(profile: Profile, host: str) -> Profile:
+    """Copy of `profile` with `host_region` set when region_from_host matches `host`."""
+    if profile.region_from_host:
+        match = re.fullmatch(profile.region_from_host, host)
+        if match and match.group(1):
+            return dataclasses.replace(profile, host_region=match.group(1))
+    return profile
