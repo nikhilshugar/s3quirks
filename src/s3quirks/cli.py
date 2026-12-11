@@ -1,8 +1,26 @@
-"""The `s3quirks` command."""
+"""The `s3quirks` command.
+
+Credentials are never accepted as options: anything that needs them uses the normal boto3
+credential chain. Endpoint URLs are never printed, only their hostname, because a URL can
+carry credentials as userinfo. Pasted error messages are never printed either.
+"""
 
 import argparse
+import json
+import sys
+import textwrap
 
 from s3quirks import __version__
+from s3quirks.detect import parse_endpoint, provider_ids
+from s3quirks.explain import NOTE_PREFIX, explain, parse_error
+from s3quirks.factory import CHECKSUM_SETTINGS, resolve
+from s3quirks.profiles import Profile, load_profiles
+
+SETTING_NAMES = ("region", "addressing_style", *CHECKSUM_SETTINGS)
+
+
+class BadInput(Exception):
+    """Input the command can't work with. Exit code 2."""
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -11,14 +29,168 @@ def build_parser() -> argparse.ArgumentParser:
         description="Configure boto3 for S3-compatible providers and explain their errors.",
     )
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
+    commands = parser.add_subparsers(dest="command", metavar="command")
+    providers = [*provider_ids(), "custom"]
+
+    detect = commands.add_parser(
+        "detect", help="show the provider profile and settings for an endpoint"
+    )
+    detect.add_argument("endpoint_url", help="e.g. https://s3.us-west-004.backblazeb2.com")
+    detect.add_argument(
+        "--provider", choices=providers, help="force a profile (for custom domains)"
+    )
+    add_json_option(detect)
+    detect.set_defaults(run=run_detect)
+
+    profiles = commands.add_parser("profiles", help="list the bundled provider profiles")
+    add_json_option(profiles)
+    profiles.set_defaults(run=run_profiles)
+
+    explain_cmd = commands.add_parser(
+        "explain", help="explain a pasted S3 error message ('-' reads it from stdin)"
+    )
+    explain_cmd.add_argument("error_text", help="the error text, or - to read stdin")
+    explain_cmd.add_argument(
+        "--endpoint", metavar="URL", help="the endpoint_url the failing client used"
+    )
+    explain_cmd.add_argument(
+        "--provider", choices=providers, help="force a profile (for custom domains)"
+    )
+    add_json_option(explain_cmd)
+    explain_cmd.set_defaults(run=run_explain)
     return parser
+
+
+def add_json_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--json", action="store_true", help="print JSON")
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
-    parser.parse_args(argv)
-    parser.print_help()
+    args = parser.parse_args(argv)
+    if args.command is None:
+        parser.print_help()
+        return 0
+    try:
+        args.run(args)
+    except (BadInput, ValueError) as e:
+        print(f"s3quirks {args.command}: error: {e}", file=sys.stderr)
+        return 2
     return 0
+
+
+# --- detect ---
+
+
+def run_detect(args) -> None:
+    host, _ = parse_endpoint(args.endpoint_url)
+    settings = resolve(args.endpoint_url, provider=args.provider)
+    result = {
+        "endpoint_host": host,
+        "provider": profile_dict(settings.profile) if settings.profile else None,
+        "changes_nothing": settings.changes_nothing,
+        "settings": {
+            name: {"value": getattr(settings, name), "source": settings.sources[name]}
+            for name in SETTING_NAMES
+            if name in settings.sources
+        },
+    }
+    if args.json:
+        print_json(result)
+        return
+
+    profile = settings.profile
+    print(f"Endpoint host:  {host}")
+    print(f"Provider:       {f'{profile.name} ({profile.id})' if profile else '-'}")
+    if settings.changes_nothing:
+        if profile is None:  # only the kill switch gives no profile for an endpoint
+            print("S3QUIRKS_DISABLE=1 is set, so s3quirks changes nothing.")
+        else:
+            print("s3quirks changes nothing for AWS endpoints: boto3's defaults apply.")
+    else:
+        print("Settings:")
+        width = max(len(name) for name in result["settings"])
+        for name, setting in result["settings"].items():
+            print(f"  {name:<{width}}  {setting['value']:<14}  ({setting['source']})")
+    if profile is None:
+        return
+    print(f"Unsupported:    {', '.join(profile.unsupported) or '-'}")
+    if profile.last_verified:
+        print(f"Last verified:  {profile.last_verified.isoformat()}")
+    if profile.notes:
+        print("Notes:")
+        print(textwrap.fill(profile.notes, width=88, initial_indent="  ", subsequent_indent="  "))
+    if profile.sources:
+        print("Sources:")
+        for url in profile.sources:
+            print(f"  {url}")
+
+
+# --- profiles ---
+
+
+def run_profiles(args) -> None:
+    profiles = list(load_profiles().values())
+    if args.json:
+        print_json([profile_dict(profile) for profile in profiles])
+        return
+    id_width = max(len(p.id) for p in profiles)
+    name_width = max(len(p.name) for p in profiles)
+    print(f"{'ID':<{id_width}}  {'NAME':<{name_width}}  LAST VERIFIED")
+    for p in profiles:
+        print(f"{p.id:<{id_width}}  {p.name:<{name_width}}  {p.last_verified.isoformat()}")
+
+
+# --- explain ---
+
+
+def run_explain(args) -> None:
+    text = sys.stdin.read() if args.error_text == "-" else args.error_text
+    exc = parse_error(text)
+    if exc is None:
+        raise BadInput(
+            "no S3 error found in the text; paste the line starting 'An error occurred (...)', "
+            "a 'Could not connect to the endpoint URL' line, or an <Error> XML body"
+        )
+    hint = explain(exc, endpoint_url=args.endpoint, provider=args.provider)
+    code = getattr(exc, "response", {}).get("Error", {}).get("Code")
+    operation = getattr(exc, "operation_name", None)
+    if args.json:
+        print_json({"error_code": code, "operation": operation, "hint": hint})
+        return
+
+    if code:
+        print(f"Error: {code}" + (f" ({operation})" if operation else ""))
+    else:
+        print("Error: could not connect to the endpoint")
+    if hint:
+        for line in hint.splitlines():
+            print(NOTE_PREFIX + line)
+        return
+    print("No known cause for this error.")
+    if args.endpoint is None and args.provider is None:
+        print(
+            "Tip: pass --endpoint (and --provider for a custom domain) so the rules that "
+            "depend on the provider can run."
+        )
+
+
+# --- helpers ---
+
+
+def profile_dict(profile: Profile) -> dict:
+    return {
+        "id": profile.id,
+        "name": profile.name,
+        "last_verified": profile.last_verified.isoformat() if profile.last_verified else None,
+        "unsupported": list(profile.unsupported),
+        "notes": profile.notes,
+        "sources": list(profile.sources),
+    }
+
+
+def print_json(data) -> None:
+    print(json.dumps(data, indent=2))
 
 
 if __name__ == "__main__":

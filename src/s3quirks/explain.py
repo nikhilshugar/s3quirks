@@ -5,11 +5,12 @@ import re
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from botocore.exceptions import ClientError, ConnectionClosedError
+import botocore.session
+from botocore.exceptions import ClientError, ConnectionClosedError, EndpointConnectionError
 from botocore.exceptions import ConnectionError as BotoConnectionError
 
 from s3quirks.detect import find_profile, is_disabled, parse_endpoint
-from s3quirks.profiles import Profile
+from s3quirks.profiles import Profile, load_profiles
 
 NOTE_PREFIX = "s3quirks: "
 
@@ -104,15 +105,89 @@ def client_context(client, provider: str | None = None) -> Context:
     )
 
 
-def explain(exc: BaseException, client=None, *, provider: str | None = None) -> str | None:
+def endpoint_context(endpoint_url: str | None, provider: str | None = None) -> Context:
+    """The Context for an error from a plain boto3 client at `endpoint_url`.
+
+    For when there is no client object, such as pasted error text. The request checksum mode
+    is the one boto3 would use here: env vars or shared config, else boto3's default
+    "when_supported". With neither `endpoint_url` nor `provider`, nothing is known.
+    `provider="aws"` without an endpoint means plain AWS.
+    """
+    if endpoint_url is None and provider is None:
+        return Context()
+    if endpoint_url is None and provider == "aws":
+        profile, host = load_profiles()["aws"], None
+    else:
+        profile = find_profile(endpoint_url, provider)
+        host, _ = parse_endpoint(endpoint_url)
+    session = botocore.session.Session()
+    return Context(
+        profile=profile,
+        endpoint_host=host,
+        request_checksum_calculation=session.get_config_variable("request_checksum_calculation"),
+    )
+
+
+def explain(
+    exc: BaseException,
+    client=None,
+    *,
+    endpoint_url: str | None = None,
+    provider: str | None = None,
+) -> str | None:
     """A plain-English cause and fix for a known failure, or None.
 
     Pass the `client` that raised `exc` so the rules that depend on its endpoint and settings
-    can run; without it only the region rule applies. `provider` forces a profile, as in
+    can run. Without a client, pass `endpoint_url` (and `provider` for custom domains)
+    instead; with neither, only the region rule applies. `provider` forces a profile, as in
     s3quirks.client().
     """
-    context = client_context(client, provider) if client is not None else Context()
+    if client is not None:
+        context = client_context(client, provider)
+    else:
+        context = endpoint_context(endpoint_url, provider)
     return _explain(exc, context)
+
+
+# Pasted error text. Only the error code, operation name, a region and the endpoint URL are
+# taken from it; the rules see the message, but it is never printed.
+_ERROR_CODE_RE = re.compile(r"[A-Za-z0-9._-]{1,64}")
+_CLIENT_ERROR_RE = re.compile(
+    r"An error occurred \(([A-Za-z0-9._-]{1,64})\) when calling the ([A-Za-z0-9]{1,64}) "
+    r"operation(?: \(reached max retries: \d+\))?: ?([^\n]*)"
+)
+_XML_TAG_RE = r"<{0}>([^<]*)</{0}>"
+_CONNECTION_RE = re.compile(r'(?:endpoint URL: "|SSL validation failed for )(https?://[^\s"]+)')
+
+
+def parse_error(text: str) -> BaseException | None:
+    """Turn a pasted error (a botocore traceback line or an S3 XML error body) into an exception.
+
+    Returns a ClientError, an EndpointConnectionError, or None when the text holds neither.
+    """
+    error: dict[str, str] = {}
+    operation = None
+    match = _CLIENT_ERROR_RE.search(text)
+    if match:
+        error["Code"], operation, error["Message"] = match.groups()
+    else:
+        code = _xml_tag(text, "Code")
+        if code is not None and _ERROR_CODE_RE.fullmatch(code):
+            error = {"Code": code, "Message": _xml_tag(text, "Message") or ""}
+    region = _xml_tag(text, "Region")
+    if error and region is not None:
+        error["Region"] = region
+    if error:
+        return ClientError({"Error": error}, operation)
+    match = _CONNECTION_RE.search(text)
+    if match:
+        return EndpointConnectionError(endpoint_url=match.group(1))
+    return None
+
+
+def _xml_tag(text: str, tag: str) -> str | None:
+    match = re.search(_XML_TAG_RE.format(tag), text)
+    return match.group(1).strip() if match else None
 
 
 def install(client, *, provider: str | None = None) -> None:

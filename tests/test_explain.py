@@ -281,6 +281,66 @@ def test_explain_without_client_uses_only_context_free_rules():
     assert "region_name='us-west-004'" in s3quirks.explain(region_exc)
 
 
+def test_explain_with_endpoint_url_instead_of_client():
+    exc = client_error(boto3_client(B2), "put_object", "BadDigest", PUT)
+    assert "checksum headers" in s3quirks.explain(exc, endpoint_url=B2)
+
+
+def test_explain_provider_without_endpoint_is_rejected():
+    exc = client_error(boto3_client(B2), "put_object", "BadDigest", PUT)
+    with pytest.raises(ValueError, match="needs an endpoint_url"):
+        s3quirks.explain(exc, provider="minio")
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "operation"),
+    [
+        (
+            "botocore.exceptions.ClientError: An error occurred (SignatureDoesNotMatch) when "
+            "calling the PutObject operation: The request signature we calculated does not match",
+            "SignatureDoesNotMatch",
+            "PutObject",
+        ),
+        (
+            "An error occurred (SlowDown) when calling the UploadPart operation "
+            "(reached max retries: 4): Please reduce your request rate.",
+            "SlowDown",
+            "UploadPart",
+        ),
+        ("<Error><Code>NoSuchBucket</Code><Message>x</Message></Error>", "NoSuchBucket", None),
+    ],
+)
+def test_parse_error_client_errors(text, code, operation):
+    exc = explain_module.parse_error(text)
+    assert isinstance(exc, ClientError)
+    assert exc.response["Error"]["Code"] == code
+    assert exc.operation_name == operation
+
+
+def test_parse_error_keeps_region_from_xml():
+    exc = explain_module.parse_error("<Code>PermanentRedirect</Code><Region>eu-west-1</Region>")
+    assert exc.response["Error"]["Region"] == "eu-west-1"
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        'Could not connect to the endpoint URL: "https://b.example.net/k"',
+        'Connect timeout on endpoint URL: "https://b.example.net/k"',
+        "SSL validation failed for https://b.example.net/k [SSL: CERTIFICATE_VERIFY_FAILED]",
+    ],
+)
+def test_parse_error_connection_errors(text):
+    exc = explain_module.parse_error(text)
+    assert isinstance(exc, EndpointConnectionError)
+    assert exc.kwargs["endpoint_url"] == "https://b.example.net/k"
+
+
+@pytest.mark.parametrize("text", ["", "boom", "<Code>has spaces and <b></Code>"])
+def test_parse_error_returns_none_for_other_text(text):
+    assert explain_module.parse_error(text) is None
+
+
 def test_explain_ignores_other_exceptions():
     assert s3quirks.explain(ValueError("checksum")) is None
 
