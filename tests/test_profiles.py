@@ -1,8 +1,10 @@
 import datetime
+import re
 
 import pytest
 
 from s3quirks.profiles import (
+    AWS_SAMPLE_HOSTS,
     FEATURE_IDS,
     Profile,
     ProfileError,
@@ -43,6 +45,17 @@ def valid_entry(**changes):
     return {k: v for k, v in entry.items() if v is not DROP}
 
 
+def aws_entry(**changes):
+    entry = {
+        "id": "aws",
+        "name": "Amazon S3",
+        "endpoint_patterns": [r"^(.+\.)?amazonaws\.com$"],
+        "last_verified": datetime.date(2026, 12, 10),
+    }
+    entry.update(changes)
+    return entry
+
+
 # --- the bundled data file ---
 
 
@@ -65,6 +78,21 @@ def test_bundled_aws_profile_changes_nothing():
     assert aws.response_checksum_validation is None
     assert aws.default_region is None
     assert aws.unsupported == ()
+
+
+@pytest.mark.parametrize("host", AWS_SAMPLE_HOSTS)
+def test_bundled_aws_profile_matches_every_aws_host(host):
+    # S2: standard, dualstack, FIPS and China hosts must all be recognised as AWS.
+    aws = load_profiles()["aws"]
+    assert any(re.fullmatch(p, host) for p in aws.endpoint_patterns)
+
+
+@pytest.mark.parametrize("host", AWS_SAMPLE_HOSTS)
+def test_bundled_non_aws_profiles_never_match_aws_hosts(host):
+    # S2: no other provider may claim an AWS hostname.
+    for profile in load_profiles().values():
+        if profile.id != "aws":
+            assert not any(re.fullmatch(p, host) for p in profile.endpoint_patterns), profile.id
 
 
 def test_bundled_last_verified_not_in_future():
@@ -104,8 +132,14 @@ def test_all_feature_ids_accepted():
 
 
 def test_aws_may_have_no_sources():
-    profile = profile_from_dict(valid_entry(id="aws", sources=DROP))
+    profile = profile_from_dict(aws_entry())
     assert profile.sources == ()
+
+
+def test_aws_profile_may_match_aws_hosts():
+    patterns = [r"^(.+\.)?amazonaws\.com$", r"^(.+\.)?amazonaws\.com\.cn$"]
+    profile = profile_from_dict(aws_entry(endpoint_patterns=patterns))
+    assert profile.endpoint_patterns == tuple(patterns)
 
 
 def test_profile_is_frozen():
@@ -158,6 +192,41 @@ def test_load_profiles_from_path(tmp_path):
 def test_bad_entry_rejected(changes, message):
     with pytest.raises(ProfileError, match=message):
         profile_from_dict(valid_entry(**changes))
+
+
+# --- S2: never change AWS ---
+
+
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        r".*",  # matches everything
+        r"^(.+\.)?amazonaws\.com$",  # a copy of the aws pattern
+        r"^s3\.[a-z0-9-]+\.amazonaws\.com$",  # regional hosts
+        r"^s3\.dualstack\.[a-z0-9-]+\.amazonaws\.com$",  # dualstack hosts
+        r"^s3-fips\.[a-z0-9.-]+\.amazonaws\.com$",  # FIPS hosts
+        r"^.+\.amazonaws\.com\.cn$",  # China hosts
+        r"^s3\.amazonaws\.com$",  # the legacy global host
+    ],
+)
+def test_non_aws_pattern_matching_aws_host_rejected(pattern):
+    with pytest.raises(ProfileError, match="matches the AWS hostname"):
+        profile_from_dict(valid_entry(endpoint_patterns=[pattern]))
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("region_from_host", r"^s3\.([a-z0-9-]+)\.amazonaws\.com$"),
+        ("default_region", "us-east-1"),
+        ("addressing_style", "path"),
+        ("request_checksum_calculation", "when_required"),
+        ("response_checksum_validation", "when_required"),
+    ],
+)
+def test_aws_profile_with_override_rejected(field, value):
+    with pytest.raises(ProfileError, match="aws profile must not change boto3 settings"):
+        profile_from_dict(aws_entry(**{field: value}))
 
 
 def test_entry_must_be_table():

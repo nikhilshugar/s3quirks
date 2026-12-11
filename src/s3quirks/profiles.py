@@ -22,6 +22,32 @@ FEATURE_IDS = (
     "multipart_copy",
 )
 
+# Real S3 hostnames from the AWS endpoint docs (https://docs.aws.amazon.com/general/latest/gr/s3.html
+# and https://docs.amazonaws.cn/en_us/general/latest/gr/endpoints-Beijing.html). No profile other
+# than "aws" may match any of them, so s3quirks never changes AWS behaviour.
+AWS_SAMPLE_HOSTS = (
+    "s3.amazonaws.com",
+    "my-bucket.s3.amazonaws.com",
+    "s3.us-east-1.amazonaws.com",
+    "my-bucket.s3.us-east-1.amazonaws.com",
+    "s3.us-west-2.amazonaws.com",
+    "s3.dualstack.us-east-2.amazonaws.com",
+    "s3-fips.us-east-1.amazonaws.com",
+    "s3-fips.dualstack.us-west-2.amazonaws.com",
+    "s3.cn-north-1.amazonaws.com.cn",
+    "s3.dualstack.cn-north-1.amazonaws.com.cn",
+    "my-bucket.s3.cn-north-1.amazonaws.com.cn",
+)
+
+# Fields that would change boto3's behaviour. The "aws" profile must not set any of them.
+_OVERRIDE_FIELDS = (
+    "region_from_host",
+    "default_region",
+    "addressing_style",
+    "request_checksum_calculation",
+    "response_checksum_validation",
+)
+
 _ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 _STR_FIELDS = (
     "region_from_host",
@@ -130,7 +156,15 @@ def profile_from_dict(entry: dict) -> Profile:
             raise fail(f"unknown feature id {feature!r} in 'unsupported'")
 
     for pattern in entry.get("endpoint_patterns", []):
-        _compile(pattern, "endpoint_patterns", fail)
+        regex = _compile(pattern, "endpoint_patterns", fail)
+        if pid != "aws":
+            for host in AWS_SAMPLE_HOSTS:
+                if regex.fullmatch(host):
+                    raise fail(f"pattern {pattern!r} matches the AWS hostname {host!r}")
+    if pid == "aws":
+        overrides = [key for key in _OVERRIDE_FIELDS if key in entry]
+        if overrides:
+            raise fail(f"the aws profile must not change boto3 settings, but sets {overrides}")
     if "region_from_host" in entry:
         regex = _compile(entry["region_from_host"], "region_from_host", fail)
         if regex.groups < 1:

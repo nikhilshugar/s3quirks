@@ -6,11 +6,13 @@
 #   (checksums "when_required", region "us-east-1", addressing "auto" or "path").
 # - Unclear points go in `notes` as "TODO: unverified - ...".
 # - `aws` is the baseline and changes nothing from boto3's defaults.
+# - Patterns are matched against the whole lowercase hostname (re.fullmatch).
+# - No pattern except the `aws` ones may match an AWS hostname (validation enforces this).
 
 [[provider]]
 id = "aws"
 name = "Amazon S3"
-endpoint_patterns = ['(^|\.)amazonaws\.com$', '(^|\.)amazonaws\.com\.cn$']
+endpoint_patterns = ['^(.+\.)?amazonaws\.com$', '^(.+\.)?amazonaws\.com\.cn$']
 notes = "Baseline. s3quirks changes nothing for AWS endpoints, so boto3's defaults (when_supported checksums) apply. China regions use the amazonaws.com.cn domain."
 sources = [
     "https://docs.aws.amazon.com/sdkref/latest/guide/feature-dataintegrity.html",
