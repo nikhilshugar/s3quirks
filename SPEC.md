@@ -66,6 +66,7 @@ s3quirks/
   LICENSE
   CHANGELOG.md
   CONTRIBUTING.md
+  SECURITY.md
   SPEC.md
   src/s3quirks/
     __init__.py        # public API: client, config_for, detect, install, explain, Profile
@@ -79,9 +80,11 @@ s3quirks/
   scripts/
     gen_provider_table.py
   tests/
-  .github/workflows/
-    ci.yml
-    release.yml
+  .github/
+    dependabot.yml
+    workflows/
+      ci.yml
+      release.yml
 ```
 
 ## Provider profiles (`src/s3quirks/data/providers.toml`)
@@ -132,7 +135,7 @@ Find the official S3 compatibility page for every other provider.
 
 ### AWS endpoints
 
-If `endpoint_url` is `None`, or the host ends with `amazonaws.com`, change nothing. Never weaken AWS's integrity defaults.
+If `endpoint_url` is `None`, or the host is `amazonaws.com` / `amazonaws.com.cn` or a subdomain of either (including dualstack and FIPS hosts), change nothing. Never weaken AWS's integrity defaults. See Security rule S2.
 
 ### Generic fallback (unknown, non-AWS endpoint)
 
@@ -149,6 +152,30 @@ If `endpoint_url` is `None`, or the host ends with `amazonaws.com`, change nothi
 
 `provider="minio"` forces a profile, for providers behind custom domains (e.g. MinIO at `https://storage.mycompany.com`).
 
+## Security
+
+Each rule names the feature(s) that enforce it. A feature is not done until the tests for its rules exist and pass.
+
+**S1 - Hostname parsing (F3).** Parse `endpoint_url` with `urllib.parse` and use `.hostname`, never string slicing. Lowercase it and strip one trailing dot. Reject hostnames over 253 characters. Match every pattern against the whole hostname (`re.fullmatch`), never a substring. Tests: userinfo tricks (`https://s3.amazonaws.com@evil.com` is `evil.com`, not AWS), look-alikes (`s3.amazonaws.com.evil.com`, `evilamazonaws.com`), uppercase hosts, trailing dots, and a 254-character hostname.
+
+**S2 - Never change AWS (F2, F3, F4).** Never change anything for AWS endpoints, including `amazonaws.com.cn`, dualstack and FIPS hosts. F2: profile validation rejects any non-`aws` profile whose pattern matches a known AWS hostname, and an `aws` profile that sets any override. F3/F4: tests that standard, dualstack, FIPS and China S3 hosts detect as `aws` and get no changes.
+
+**S3 - No secrets in output (F5, F6, F7).** Error notes, CLI output and probe output never contain access keys, secret keys, session tokens, signatures or full presigned URLs. Never log request headers. Tests: use fake credentials defined in the test and assert that none of them, and no `X-Amz-Signature` / `X-Amz-Credential` / `X-Amz-Security-Token` value, appears in any note or output.
+
+**S4 - Probe stays inside its prefix (F7).** The probe only touches keys under its own random `s3quirks-probe-<random>/` prefix: it never lists or deletes outside it, and never creates or deletes buckets. Any unfinished multipart upload is aborted in a `finally` block. Presigned URLs expire within 60 seconds and are never printed. Tests: every list, delete and abort call targets the prefix; no `CreateBucket` / `DeleteBucket` calls are made; presigned `ExpiresIn` is at most 60; the abort runs when a check fails mid-upload.
+
+**S5 - Credentials only from the boto3 chain (F6, F7).** Never accept credentials as CLI flags. Use only the normal boto3 credential chain. Test: no CLI option name contains `key`, `secret`, `token`, `password` or `credential`.
+
+**S6 - TLS (F4, F7).** s3quirks never turns off TLS verification (never sets `verify=False`). Warn (`warnings.warn`) when the endpoint is `http://` and the host isn't `localhost`, a loopback address or a private IP. Tests: warning for a public `http://` host; no warning for `https://`, `http://localhost:9000`, `http://127.0.0.1` or `http://10.0.0.5`; the built client never has verification disabled by s3quirks.
+
+**S7 - Kill switch (F4, F5).** If the env var `S3QUIRKS_DISABLE=1` is set, s3quirks changes nothing: `config_for()` returns the user's `config` unchanged (or an empty `Config()`), `client()` behaves like plain `boto3.client("s3", ...)`, and `install()` adds no hooks. Tests for each.
+
+**S8 - GitHub Actions (F8; also harden the existing `ci.yml` then).** Pin every action to a full commit SHA (with the version in a comment). Set `permissions: contents: read` at workflow level by default. Give `id-token: write` only to the release job. Publish with PyPI trusted publishing from a protected `pypi` environment that needs the maintainer's manual approval. Use `pull_request`, never `pull_request_target`. No secrets in CI. Add `.github/dependabot.yml` for `github-actions` and `pip`. Test: a check that parses the workflow files and fails on an unpinned `uses:`, a missing top-level `permissions`, `pull_request_target`, `secrets.` references, or `id-token: write` outside the release job.
+
+**S9 - Say what changes (F8).** The README states plainly that s3quirks turns off the default integrity checksums (`when_required` instead of `when_supported`) for non-AWS endpoints, why (many providers reject them), and how to turn them back on (pass a `Config` with `when_supported`, or set `AWS_REQUEST_CHECKSUM_CALCULATION` / `AWS_RESPONSE_CHECKSUM_VALIDATION`). Test: the README contains this section.
+
+**S10 - Reporting vulnerabilities (F8).** `SECURITY.md` explains how to report a vulnerability privately (GitHub private vulnerability reporting), not through public issues.
+
 ## Features - build in order, one at a time
 
 ### F1 - Scaffold
@@ -159,21 +186,21 @@ If `endpoint_url` is `None`, or the host ends with `amazonaws.com`, change nothi
 
 ### F2 - Profiles
 
-`profiles.py`: a frozen `Profile` dataclass, a TOML loader, validation (allowed enum values, allowed feature ids, regexes compile, `sources` not empty for non-AWS entries, `last_verified` present). Fill `providers.toml` with the v0.1 providers, following the rules above.
+`profiles.py`: a frozen `Profile` dataclass, a TOML loader, validation (allowed enum values, allowed feature ids, regexes compile, `sources` not empty for non-AWS entries, `last_verified` present, and the S2 checks: no non-`aws` pattern matches a known AWS hostname, and the `aws` profile sets no overrides). Fill `providers.toml` with the v0.1 providers, following the rules above.
 
-**Done when:** all profiles load and validate, tests cover a bad profile for every validation rule, and every non-AWS value is traceable to a URL in `sources`.
+**Done when:** all profiles load and validate, tests cover a bad profile for every validation rule (including S2), and every non-AWS value is traceable to a URL in `sources`.
 
 ### F3 - Detection
 
 `detect(endpoint_url) -> Profile | None` matches the hostname against `endpoint_patterns`. Extract the region with `region_from_host` when present. Unknown non-AWS endpoints return the generic fallback profile (`id = "custom"`).
 
-**Done when:** a table-driven test covers each provider (with and without a region in the host), AWS, IP addresses, localhost with a port, and an unknown domain.
+**Done when:** a table-driven test covers each provider (with and without a region in the host), AWS, IP addresses, localhost with a port, and an unknown domain, plus the S1 tricky-URL tests and the S2 AWS host tests.
 
 ### F4 - Client factory
 
 `config_for(endpoint_url, *, provider=None, config=None, session=None) -> botocore.config.Config` and `client(endpoint_url=None, *, provider=None, region_name=None, config=None, session=None, explain_errors=True, **kwargs)`, which returns `boto3.client("s3", ...)`. Apply the precedence rules exactly.
 
-**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback) and that AWS endpoints get no changes.
+**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback), that AWS endpoints get no changes (S2), the TLS rules (S6) and the kill switch (S7).
 
 ### F5 - Error explainer
 
@@ -189,7 +216,7 @@ Rules for v0.1:
 | R4 unsupported | `NotImplemented` or `MethodNotAllowed` on an operation that maps to a feature in the profile's `unsupported` list | "<Provider> doesn't support <feature>", plus the source link. |
 | R5 wrong endpoint | `InvalidAccessKeyId` with no `endpoint_url` (talking to AWS) | If these keys belong to another provider, pass `endpoint_url`. |
 
-**Done when:** each rule has a positive and a negative test (botocore `Stubber`), and an unrelated error gets no note.
+**Done when:** each rule has a positive and a negative test (botocore `Stubber`), an unrelated error gets no note, notes never contain secrets (S3), and `install()` does nothing under the kill switch (S7).
 
 ### F6 - CLI
 
@@ -198,7 +225,7 @@ Rules for v0.1:
 - `s3quirks explain "<error text>"`: run the rules against a pasted error message.
 - `--json` on every command. Exit code 0 on success, 2 on bad input.
 
-**Done when:** each command has a test using captured output.
+**Done when:** each command has a test using captured output, output never contains secrets (S3), and no option accepts credentials (S5).
 
 ### F7 - Probe
 
@@ -216,16 +243,18 @@ Checks:
 
 Output: a results table, a suggested `botocore.config.Config(...)` snippet, and a ready-to-paste TOML profile block for contributing.
 
-**Done when:** unit tests cover result interpretation (mocked responses), and an integration test (marked `@pytest.mark.integration`, skipped by default) runs against a local S3-compatible server in Docker. Check that the chosen server still publishes images (e.g. SeaweedFS or Garage) before using it.
+**Done when:** unit tests cover result interpretation (mocked responses) and the S3, S4, S5 and S6 rules, and an integration test (marked `@pytest.mark.integration`, skipped by default) runs against a local S3-compatible server in Docker. Check that the chosen server still publishes images (e.g. SeaweedFS or Garage) before using it.
 
 ### F8 - Docs and release
 
 - README: a one-paragraph problem statement, the 3-line quickstart, a before/after traceback, a provider table generated from the TOML by `scripts/gen_provider_table.py` between `<!-- providers:start -->` / `<!-- providers:end -->` markers, and a "How it decides" section explaining the precedence rules.
 - CONTRIBUTING: how to add or update a provider (official sources required, run `s3quirks probe`, paste the output in the PR).
 - CHANGELOG with 0.1.0.
-- `release.yml`: on a pushed `v*` tag, build and publish to PyPI with trusted publishing (no API tokens in the repo).
+- `release.yml`: on a pushed `v*` tag, build and publish to PyPI with trusted publishing (no API tokens in the repo), following S8.
+- Harden `ci.yml` and add `.github/dependabot.yml` (S8).
+- README checksum section (S9) and `SECURITY.md` (S10).
 
-**Done when:** the README table matches the TOML (test this), `uv build` produces a wheel and sdist, and a test install from the wheel imports and runs `s3quirks --version`.
+**Done when:** the README table matches the TOML (test this), `uv build` produces a wheel and sdist, a test install from the wheel imports and runs `s3quirks --version`, and the S8 and S9 tests pass.
 
 ## Later (not v0.1)
 
