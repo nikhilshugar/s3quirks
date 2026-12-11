@@ -5,6 +5,6 @@ from s3quirks.explain import explain, install
 from s3quirks.factory import client, config_for
 from s3quirks.profiles import Profile
 
-__version__ = "0.1.0.dev0"
+__version__ = "0.1.0"
 
 __all__ = ["Profile", "__version__", "client", "config_for", "detect", "explain", "install"]

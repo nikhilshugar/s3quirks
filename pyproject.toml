@@ -35,6 +35,20 @@ path = "src/s3quirks/__init__.py"
 [tool.hatch.build.targets.wheel]
 packages = ["src/s3quirks"]
 
+# Only what's needed to build and test: local tool settings never reach PyPI.
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/",
+    "tests/",
+    "scripts/",
+    ".github/",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = ["integration: needs a live S3-compatible server (skipped unless configured)"]

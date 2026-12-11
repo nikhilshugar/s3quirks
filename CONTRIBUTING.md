@@ -1,0 +1,79 @@
+# Contributing
+
+Thanks for helping. The most useful contribution is provider knowledge: a new provider, or a
+correction to an existing one.
+
+## Setup
+
+You need [uv](https://docs.astral.sh/uv/). Works on Windows, macOS and Linux.
+
+```
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run pytest
+```
+
+All three must pass before a pull request is merged.
+
+## Adding or updating a provider
+
+Provider facts live in [`src/s3quirks/data/providers.toml`](src/s3quirks/data/providers.toml).
+The rules:
+
+- **Official public docs only.** Every value needs the provider's own documentation page in
+  `sources`. Blog posts, forum answers, other projects' tables and your own experiments are
+  not sources (experiments are still useful as supporting evidence in the PR, see below).
+- **If the docs don't say, leave the field out.** The generic fallback then applies. Write the
+  open question in `notes` as `TODO: unverified - ...`.
+- **Never guess**, and never use anything from an employer, internal tool or support ticket.
+- Endpoint patterns are regular expressions matched against the whole lowercase hostname.
+  They must not match any AWS hostname (validation rejects that).
+- Set `last_verified` to the date you checked the docs.
+
+Steps:
+
+1. Edit `providers.toml`. The schema and the allowed feature ids for `unsupported` are in
+   [SPEC.md](SPEC.md).
+2. Regenerate the README table: `uv run python scripts/gen_provider_table.py`.
+3. Add the provider to the table-driven tests in `tests/test_detect.py`.
+4. If you have an account, run the probe against a test bucket:
+
+   ```
+   uv run s3quirks probe --endpoint https://<endpoint> --bucket <existing-bucket> --multipart
+   ```
+
+   It uses your normal boto3 credentials (env vars or `~/.aws`), writes only under a new
+   `s3quirks-probe-<random>/` prefix and deletes everything it wrote. Its output never
+   contains credentials, signatures or presigned URLs, but read it before you paste it.
+5. Open a pull request with the docs links and the probe output pasted in. The probe's
+   suggested profile block is a starting point: keep only the values the docs confirm.
+
+## Integration test
+
+`tests/test_probe_integration.py` runs the probe against a real S3-compatible server. It is
+skipped unless configured; its docstring shows how to start SeaweedFS in Docker and which
+environment variables to set. CI runs it on every push against a pinned SeaweedFS image, with
+random throwaway credentials.
+
+## Code
+
+- Small readable modules, no frameworks. Runtime dependency is `boto3` only: ask in an issue
+  before adding any dependency.
+- Use `pathlib` and nothing shell-specific, so everything works on Windows.
+- Never put credentials in code, tests or fixtures.
+- Never change behaviour for real AWS endpoints.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/)
+  (`feat: ...`, `fix: ...`, `docs: ...`).
+
+## Releasing (maintainer)
+
+1. Set the version in `src/s3quirks/__init__.py` and date the entry in `CHANGELOG.md`.
+2. Commit, then tag and push: `git tag v0.1.0` and `git push origin v0.1.0`.
+3. The `release` workflow builds the wheel and sdist, checks that the wheel installs and
+   reports the tag's version, and waits for approval in the `pypi` environment before
+   publishing to PyPI with trusted publishing (no API tokens).
+
+## Security
+
+Please report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).

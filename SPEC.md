@@ -184,7 +184,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 **S7 - Kill switch (F4, F5).** If the env var `S3QUIRKS_DISABLE=1` is set, s3quirks changes nothing: `config_for()` returns the user's `config` unchanged (or an empty `Config()`), `client()` behaves like plain `boto3.client("s3", ...)`, and `install()` adds no hooks. Tests for each.
 
-**S8 - GitHub Actions (F8; also harden the existing `ci.yml` then).** Pin every action to a full commit SHA (with the version in a comment). Set `permissions: contents: read` at workflow level by default. Give `id-token: write` only to the release job. Publish with PyPI trusted publishing from a protected `pypi` environment that needs the maintainer's manual approval. Use `pull_request`, never `pull_request_target`. No secrets in CI. Add `.github/dependabot.yml` for `github-actions` and `pip`. Test: a check that parses the workflow files and fails on an unpinned `uses:`, a missing top-level `permissions`, `pull_request_target`, `secrets.` references, or `id-token: write` outside the release job.
+**S8 - GitHub Actions (F8; also harden the existing `ci.yml` then).** Pin every action to a full commit SHA (with the version in a comment), and every container image by digest. Set `permissions: contents: read` at workflow level by default. Give `id-token: write` only to the release job. Publish with PyPI trusted publishing from a protected `pypi` environment that needs the maintainer's manual approval. Use `pull_request`, never `pull_request_target`. No secrets in CI. Add `.github/dependabot.yml` for `github-actions` and `pip`. Test: a check that parses the workflow files and fails on an unpinned `uses:` or container image, a missing top-level `permissions`, `pull_request_target`, `secrets.` references, or `id-token: write` outside the release job.
 
 **S9 - Say what changes (F8).** The README states plainly that s3quirks turns off the default integrity checksums (`when_required` instead of `when_supported`) for non-AWS endpoints, why (many providers reject them), and how to turn them back on (pass a `Config` with `when_supported`, or set `AWS_REQUEST_CHECKSUM_CALCULATION` / `AWS_RESPONSE_CHECKSUM_VALIDATION`). Test: the README contains this section.
 
@@ -265,7 +265,8 @@ Output: a results table, a suggested `botocore.config.Config(...)` snippet, and 
 - CONTRIBUTING: how to add or update a provider (official sources required, run `s3quirks probe`, paste the output in the PR).
 - CHANGELOG with 0.1.0.
 - `release.yml`: on a pushed `v*` tag, build and publish to PyPI with trusted publishing (no API tokens in the repo), following S8.
-- Harden `ci.yml` and add `.github/dependabot.yml` (S8).
+- Harden `ci.yml` and add `.github/dependabot.yml` (S8). Add a `build` job (build, install the wheel in a clean venv, run `s3quirks --version`) and an `integration` job on ubuntu that starts SeaweedFS in Docker, pinned by image digest, with random throwaway credentials, and runs the integration test (a missing setup fails instead of skipping).
+- The sdist lists what it includes explicitly, so local tool settings never reach PyPI.
 - README checksum section (S9) and `SECURITY.md` (S10).
 
 **Done when:** the README table matches the TOML (test this), `uv build` produces a wheel and sdist, a test install from the wheel imports and runs `s3quirks --version`, and the S8 and S9 tests pass.

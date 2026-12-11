@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   test:
     strategy:
@@ -14,8 +17,10 @@ jobs:
         python-version: ["3.11", "3.12", "3.13", "3.14"]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           python-version: ${{ matrix.python-version }}
       - run: uv sync --locked
@@ -23,3 +28,52 @@ jobs:
       - run: uv run ruff format --check .
       - run: uv run pytest
       - run: uv run s3quirks --version
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv build
+      - name: Install the wheel in a clean venv and run it
+        run: |
+          uv venv --no-project "$RUNNER_TEMP/wheel-test"
+          uv pip install --python "$RUNNER_TEMP/wheel-test" dist/*.whl
+          "$RUNNER_TEMP/wheel-test/bin/python" -c "import s3quirks; print(s3quirks.__version__)"
+          "$RUNNER_TEMP/wheel-test/bin/s3quirks" --version
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SEAWEEDFS_IMAGE: chrislusf/seaweedfs:4.57@sha256:ac75168c58bd25cb9a01ae7e41647373c53a20894ed5696f3aa2d17f12a29e6f
+      S3QUIRKS_IT_ENDPOINT: http://localhost:8333
+      S3QUIRKS_IT_BUCKET: probe-bucket
+      S3QUIRKS_IT_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv sync --locked
+      - name: Start SeaweedFS with random throwaway credentials
+        run: |
+          key="$(openssl rand -hex 10)"
+          secret="$(openssl rand -hex 20)"
+          echo "::add-mask::$secret"
+          echo "S3QUIRKS_IT_ACCESS_KEY_ID=$key" >> "$GITHUB_ENV"
+          echo "S3QUIRKS_IT_SECRET_ACCESS_KEY=$secret" >> "$GITHUB_ENV"
+          docker run --detach --name seaweedfs --publish 8333:8333 \
+            --env AWS_ACCESS_KEY_ID="$key" --env AWS_SECRET_ACCESS_KEY="$secret" \
+            --env S3_BUCKET="$S3QUIRKS_IT_BUCKET" \
+            "$SEAWEEDFS_IMAGE"
+      - run: uv run pytest -m integration -v tests/test_probe_integration.py
+      - name: SeaweedFS logs
+        if: failure()
+        run: docker logs seaweedfs
