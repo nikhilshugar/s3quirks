@@ -313,6 +313,7 @@ def test_virtual_host_fails(fake, session):
     assert report.addressing_style == "path"
     assert 'addressing_style = "path"' in report.toml_block()
     assert 's3={"addressing_style": "path"}' in report.config_snippet()
+    assert 'signature_version="s3v4"' in report.config_snippet()
 
 
 def test_virtual_host_skipped_for_ip(session, monkeypatch):

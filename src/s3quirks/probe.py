@@ -35,7 +35,7 @@ from botocore.exceptions import (
 
 from s3quirks import __version__
 from s3quirks.detect import find_profile, is_ip_address, parse_endpoint
-from s3quirks.factory import _boto3_session, resolve, warn_if_insecure
+from s3quirks.factory import SIGNATURE_VERSION, _boto3_session, resolve, warn_if_insecure
 
 PASS, WARN, FAIL, SKIP = "pass", "warn", "fail", "skip"
 PREFIX_START = "s3quirks-probe-"
@@ -118,6 +118,7 @@ class ProbeReport:
         lines.append(f'request_checksum_calculation="{self.request_checksum_calculation}",')
         if self.response_checksum_validation:
             lines.append(f'response_checksum_validation="{self.response_checksum_validation}",')
+        lines.append(f'signature_version="{SIGNATURE_VERSION}",')
         body = "".join(f"    {line}\n" for line in lines)
         return f"from botocore.config import Config\n\nconfig = Config(\n{body})"
 
@@ -213,9 +214,7 @@ class _Probe:
             s3={"addressing_style": addressing_style},
             request_checksum_calculation=checksums,
             response_checksum_validation=checksums,
-            # Requests are SigV4 anyway; this makes presigned URLs SigV4 too (botocore can
-            # still presign with SigV2 for custom endpoints).
-            signature_version="s3v4",
+            signature_version=SIGNATURE_VERSION,  # as s3quirks.client() sets it
             # One attempt: a probe wants each server answer as it is, and quickly.
             retries={"mode": "standard", "total_max_attempts": 1},
             connect_timeout=10,

@@ -15,6 +15,7 @@ from s3quirks.factory import (
     FROM_FALLBACK,
     FROM_HOSTNAME,
     FROM_PROFILE,
+    FROM_S3QUIRKS,
     resolve,
 )
 from s3quirks.profiles import AWS_SAMPLE_HOSTS, Profile
@@ -184,7 +185,60 @@ def test_sources_are_recorded():
         "addressing_style": FROM_FALLBACK,
         "request_checksum_calculation": FROM_FALLBACK,
         "response_checksum_validation": FROM_FALLBACK,
+        "signature_version": FROM_S3QUIRKS,
     }
+
+
+# --- signature version: SigV4 for every non-AWS endpoint, unless the user's config says ---
+
+
+@pytest.mark.parametrize("url", [B2, R2, DO, HF, CUSTOM, "http://localhost:9000"])
+def test_sigv4_for_non_aws_endpoints(url):
+    assert s3quirks.config_for(url).signature_version == "s3v4"
+    assert resolve(url).signature_version == "s3v4"
+
+
+def test_user_signature_version_wins():
+    cfg = s3quirks.config_for(CUSTOM, config=Config(signature_version="s3"))
+    assert cfg.signature_version == "s3"
+    assert (
+        resolve(CUSTOM, config=Config(signature_version="s3")).sources["signature_version"]
+        == FROM_CONFIG
+    )
+
+
+def test_user_unsigned_config_wins():
+    cfg = s3quirks.config_for(CUSTOM, config=Config(signature_version=botocore.UNSIGNED))
+    assert cfg.signature_version is botocore.UNSIGNED
+
+
+@pytest.mark.parametrize("url", [CUSTOM, B2, "http://localhost:9000"])
+def test_presigned_url_uses_sigv4(url):
+    s3 = s3quirks.client(
+        url, aws_access_key_id="AKIAS3QUIRKSFAKE0001", aws_secret_access_key="fake"
+    )
+    presigned = s3.generate_presigned_url(
+        "get_object", Params={"Bucket": "my-bucket", "Key": "a.txt"}, ExpiresIn=60
+    )
+    assert "X-Amz-Algorithm=AWS4-HMAC-SHA256" in presigned
+    assert "AWSAccessKeyId=" not in presigned  # the SigV2 form
+
+
+def test_aws_signature_version_untouched():
+    s3 = s3quirks.client(
+        "https://s3.us-east-1.amazonaws.com",
+        aws_access_key_id="AKIAS3QUIRKSFAKE0001",
+        aws_secret_access_key="fake",
+    )
+    plain = boto3.client(
+        "s3",
+        endpoint_url="https://s3.us-east-1.amazonaws.com",
+        aws_access_key_id="AKIAS3QUIRKSFAKE0001",
+        aws_secret_access_key="fake",
+    )
+    # Whatever botocore picks for AWS by itself, s3quirks picks the same.
+    assert s3.meta.config.signature_version == plain.meta.config.signature_version
+    assert s3quirks.config_for("https://s3.us-east-1.amazonaws.com").signature_version is None
 
 
 # --- forcing a provider ---
@@ -230,6 +284,7 @@ def assert_untouched(cfg):
     assert cfg.s3 is None
     assert cfg.request_checksum_calculation is None
     assert cfg.response_checksum_validation is None
+    assert cfg.signature_version is None
 
 
 def test_no_endpoint_changes_nothing():

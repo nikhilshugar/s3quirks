@@ -16,7 +16,7 @@ from s3quirks.explain import NOTE_PREFIX, explain, parse_error
 from s3quirks.factory import CHECKSUM_SETTINGS, resolve
 from s3quirks.profiles import Profile, load_profiles
 
-SETTING_NAMES = ("region", "addressing_style", *CHECKSUM_SETTINGS)
+SETTING_NAMES = ("region", "addressing_style", *CHECKSUM_SETTINGS, "signature_version")
 
 
 class BadInput(Exception):

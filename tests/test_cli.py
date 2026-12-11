@@ -66,6 +66,7 @@ def test_detect_json(capsys):
     assert data["changes_nothing"] is False
     assert data["settings"]["region"] == {"value": "auto", "source": "provider profile"}
     assert data["settings"]["request_checksum_calculation"]["value"] == "when_required"
+    assert data["settings"]["signature_version"]["value"] == "s3v4"
 
 
 def test_detect_aws_changes_nothing(capsys):

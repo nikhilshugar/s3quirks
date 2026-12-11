@@ -17,6 +17,9 @@ from s3quirks.profiles import Profile
 FALLBACK_REGION = "us-east-1"
 FALLBACK_CHECKSUM = "when_required"
 CHECKSUM_SETTINGS = ("request_checksum_calculation", "response_checksum_validation")
+# botocore still presigns with SigV2 for some custom endpoints (e.g. region us-east-1), and
+# most S3-compatible providers only accept SigV4.
+SIGNATURE_VERSION = "s3v4"
 
 # Where a setting came from.
 FROM_ARGUMENT = "region_name argument"
@@ -25,6 +28,7 @@ FROM_HOSTNAME = "endpoint hostname"
 FROM_ENVIRONMENT = "environment or shared config"
 FROM_PROFILE = "provider profile"
 FROM_FALLBACK = "generic fallback"
+FROM_S3QUIRKS = "s3quirks default for non-AWS endpoints"
 
 # Setting -> (environment variables, shared config key). Read through the botocore session.
 _USER_SETTINGS = {
@@ -53,6 +57,7 @@ class Settings:
     addressing_style: str | None = None
     request_checksum_calculation: str | None = None
     response_checksum_validation: str | None = None
+    signature_version: object = None  # a string, or botocore.UNSIGNED from the user's config
     sources: dict[str, str] = field(default_factory=dict)
 
     @property
@@ -99,6 +104,12 @@ def resolve(
             (user_s3.get("addressing_style"), FROM_CONFIG),
             (profile.addressing_style, from_profile),
             (fallback_addressing_style(host, port), FROM_FALLBACK),
+        ),
+        "signature_version": _first(
+            sources,
+            "signature_version",
+            (getattr(config, "signature_version", None), FROM_CONFIG),
+            (SIGNATURE_VERSION, FROM_S3QUIRKS),
         ),
     }
     for name in CHECKSUM_SETTINGS:
@@ -178,6 +189,8 @@ def build_config(settings: Settings, config: Config | None) -> Config | None:
         return config
     s3 = {"addressing_style": settings.addressing_style}
     options = {"region_name": settings.region, "s3": s3}
+    if settings.sources["signature_version"] != FROM_CONFIG:
+        options["signature_version"] = settings.signature_version
     for name in CHECKSUM_SETTINGS:
         if settings.sources[name] != FROM_ENVIRONMENT:
             options[name] = getattr(settings, name)
@@ -205,7 +218,7 @@ def warn_if_insecure(endpoint_url: str | None) -> None:
     )
 
 
-def _first(sources: dict[str, str], name: str, *candidates: tuple[str | None, str]) -> str:
+def _first(sources: dict[str, str], name: str, *candidates: tuple[object, str]):
     """The first candidate value that is set. Records where it came from in `sources`."""
     for value, source in candidates:
         if value is not None:

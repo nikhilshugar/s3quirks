@@ -143,6 +143,10 @@ If `endpoint_url` is `None`, or the host is `amazonaws.com` / `amazonaws.com.cn`
 - Addressing: `path` if the host is an IP address or `localhost`, or the URL has an explicit port other than 80/443. Otherwise `auto`.
 - Region: the user's value if given, else `us-east-1`.
 
+### Signature version (every non-AWS endpoint)
+
+For every non-AWS endpoint, known provider or not, set `signature_version="s3v4"` unless the user's `config` sets a `signature_version` (including `botocore.UNSIGNED`). botocore otherwise still makes SigV2 presigned URLs for some custom endpoints (for example with region `us-east-1`), and most S3-compatible providers accept only SigV4. AWS endpoints are left alone (S2). The probe's suggested `Config(...)` snippet includes it too.
+
 ### Precedence (highest first)
 
 1. Values the user passes explicitly (`config=`, `region_name=`). Use `Config.merge()` so user values win.
@@ -210,7 +214,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 `config_for(endpoint_url, *, provider=None, config=None, session=None) -> botocore.config.Config` and `client(endpoint_url=None, *, provider=None, region_name=None, config=None, session=None, explain_errors=True, **kwargs)`, which returns `boto3.client("s3", ...)`. Apply the precedence rules exactly.
 
-**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback), every step of the region order (including `AWS_REGION=us-east-1` with a Backblaze hostname still getting the hostname's region), that AWS endpoints get no changes (S2), the TLS rules (S6) and the kill switch (S7).
+**Done when:** tests prove each precedence level (user Config beats env var beats profile beats fallback), every step of the region order (including `AWS_REGION=us-east-1` with a Backblaze hostname still getting the hostname's region), SigV4 for non-AWS endpoints (a presigned URL from `client()` for a custom endpoint uses SigV4; a user `signature_version` wins), that AWS endpoints get no changes (S2), the TLS rules (S6) and the kill switch (S7).
 
 ### F5 - Error explainer
 
