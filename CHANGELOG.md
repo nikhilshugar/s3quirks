@@ -27,3 +27,12 @@ First release.
   stay inside a random prefix and clean up after themselves.
 - `S3QUIRKS_DISABLE=1` kill switch.
 - A warning for plain `http://` endpoints on public hosts.
+
+### Security
+
+- AWS endpoints are recognised in every partition in botocore's data, including the AWS
+  European Sovereign Cloud (`amazonaws.eu`) and the isolated partitions, so s3quirks changes
+  nothing for them.
+- Endpoint URLs with a username or password are rejected without echoing the URL, and the CLI
+  never prints error messages from botocore, which can contain the URL.
+- The probe's presigned GET only fetches `http` and `https` URLs and doesn't follow redirects.

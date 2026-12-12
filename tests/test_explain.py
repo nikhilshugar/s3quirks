@@ -286,6 +286,14 @@ def test_explain_with_endpoint_url_instead_of_client():
     assert "checksum headers" in s3quirks.explain(exc, endpoint_url=B2)
 
 
+def test_explain_rejects_userinfo_in_endpoint():
+    exc = client_error(boto3_client(B2), "put_object", "BadDigest", PUT)
+    url = f"https://{FAKE_KEY_ID}:{FAKE_SECRET}@s3.us-west-004.backblazeb2.com"
+    with pytest.raises(ValueError, match="must not contain a username or password") as info:
+        s3quirks.explain(exc, endpoint_url=url)
+    assert FAKE_KEY_ID not in str(info.value) and FAKE_SECRET not in str(info.value)
+
+
 def test_explain_provider_without_endpoint_is_rejected():
     exc = client_error(boto3_client(B2), "put_object", "BadDigest", PUT)
     with pytest.raises(ValueError, match="needs an endpoint_url"):

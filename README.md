@@ -103,8 +103,13 @@ To turn them back on for a provider that supports them, either:
   `AWS_RESPONSE_CHECKSUM_VALIDATION=when_supported` (or `request_checksum_calculation` and
   `response_checksum_validation` in `~/.aws/config`). s3quirks never overrides them.
 
-**AWS endpoints are never changed**: no endpoint, `*.amazonaws.com` and `*.amazonaws.com.cn`
-(including dualstack and FIPS hosts) keep boto3's defaults.
+**AWS endpoints are never changed**: no endpoint, and every AWS domain botocore knows
+(`*.amazonaws.com`, `*.amazonaws.com.cn`, the European Sovereign Cloud's `*.amazonaws.eu`, the
+isolated partitions, dualstack and FIPS hosts) keep boto3's defaults. The list comes from
+botocore's own partition data.
+
+Endpoint URLs with a username or password (`https://user:pass@host`) are rejected: s3quirks
+takes credentials only from the normal boto3 credential chain.
 
 ## How it decides
 

@@ -7,7 +7,8 @@ Safety rules (see SPEC.md, S3-S6):
   aborted. Buckets are never created, deleted or listed.
 - Everything written is deleted in a `finally` block, and an unfinished multipart upload is
   aborted in one, even when a check fails.
-- Presigned URLs expire within 60 seconds and are never printed.
+- Presigned URLs expire within 60 seconds and are never printed. The presigned GET fetches
+  only http(s) URLs and never follows redirects.
 - Results hold only error codes, HTTP status codes and exception class names: never error
   messages, headers or URLs, which can carry access key ids, signatures or tokens.
 - TLS verification is never turned off.
@@ -22,6 +23,7 @@ import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
 from http.client import HTTPException
+from urllib.parse import urlsplit
 
 from botocore.config import Config
 from botocore.exceptions import (
@@ -34,7 +36,7 @@ from botocore.exceptions import (
 )
 
 from s3quirks import __version__
-from s3quirks.detect import find_profile, is_ip_address, parse_endpoint
+from s3quirks.detect import InputError, find_profile, is_ip_address, parse_endpoint
 from s3quirks.factory import SIGNATURE_VERSION, _boto3_session, resolve, warn_if_insecure
 
 PASS, WARN, FAIL, SKIP = "pass", "warn", "fail", "skip"
@@ -169,11 +171,11 @@ def run_probe(
     """Run the live checks against `bucket` at `endpoint_url` and return the report.
 
     Credentials come from `session` (a boto3 or botocore session) or the default boto3 chain.
-    Raises ValueError for a bad endpoint URL or bucket name.
+    Raises InputError (a ValueError) for a bad endpoint URL or bucket name.
     """
     host, _ = parse_endpoint(endpoint_url)
     if not _BUCKET_RE.fullmatch(bucket):
-        raise ValueError("bucket names use only letters, digits, '.', '-' and '_'")
+        raise InputError("bucket names use only letters, digits, '.', '-' and '_'")
     warn_if_insecure(endpoint_url)
     boto3_session = _boto3_session(session)
     profile = find_profile(endpoint_url)
@@ -348,8 +350,10 @@ class _Probe:
                 ExpiresIn=PRESIGN_EXPIRES,
             )
             status, body = _http_get(url, self.ca_bundle)
-        except (BotoCoreError, OSError, HTTPException) as exc:
+        except (BotoCoreError, OSError, HTTPException, UnsupportedURLError) as exc:
             return FAIL, describe_error(exc)
+        if 300 <= status < 400:
+            return FAIL, f"HTTP {status}: a redirect, which the probe does not follow"
         if status != 200:
             return FAIL, f"HTTP {status}"
         if body != self.body:
@@ -453,6 +457,8 @@ def describe_error(exc: BaseException) -> str:
         return "the response checksum did not match"
     if isinstance(exc, urllib.error.URLError):
         return "could not connect"
+    if isinstance(exc, UnsupportedURLError):
+        return "the presigned URL is not an http or https URL"
     return type(exc).__name__
 
 
@@ -462,11 +468,38 @@ def _http_status(exc: BaseException) -> int | None:
     return None
 
 
+class UnsupportedURLError(ValueError):
+    """The probe only fetches http:// and https:// URLs."""
+
+
 def _http_get(url: str, ca_bundle: str | None) -> tuple[int, bytes]:
-    """GET `url` with TLS verification on. Returns (status, body); the body is empty on errors."""
-    context = ssl.create_default_context(cafile=ca_bundle)
+    """GET an http(s) `url` with TLS verification on, without following redirects.
+
+    Returns (status, body); the body is empty on errors and for redirects (3xx).
+    """
+    if urlsplit(url).scheme.lower() not in ("http", "https"):
+        raise UnsupportedURLError("only http and https URLs are fetched")
     try:
-        with urllib.request.urlopen(url, timeout=30, context=context) as response:
+        with _opener(ca_bundle).open(url, timeout=30) as response:
             return response.status, response.read()
     except urllib.error.HTTPError as e:
+        e.close()
         return e.code, b""
+
+
+def _opener(ca_bundle: str | None) -> urllib.request.OpenerDirector:
+    """An opener for http and https only, with TLS verification and no redirect handler.
+
+    Built by hand instead of with build_opener(), which adds handlers for redirects and for
+    file:, ftp: and data: URLs. Without a redirect handler a 3xx answer raises HTTPError.
+    """
+    opener = urllib.request.OpenerDirector()
+    for handler in (
+        urllib.request.ProxyHandler(),  # honour HTTP(S)_PROXY like urlopen() and boto3 do
+        urllib.request.HTTPHandler(),
+        urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=ca_bundle)),
+        urllib.request.HTTPDefaultErrorHandler(),
+        urllib.request.HTTPErrorProcessor(),
+    ):
+        opener.add_handler(handler)
+    return opener

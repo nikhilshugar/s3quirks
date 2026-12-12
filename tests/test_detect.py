@@ -1,8 +1,9 @@
 import pytest
+from aws_partitions import PARTITIONS, partition_s3_hosts
 
-from s3quirks import detect
+from s3quirks import aws, detect
+from s3quirks.aws import AWS_SAMPLE_HOSTS
 from s3quirks.detect import parse_endpoint
-from s3quirks.profiles import AWS_SAMPLE_HOSTS
 
 # (endpoint_url, expected profile id, expected region, expected addressing_style)
 # "region" is the hostname region if there is one, else the profile's default_region.
@@ -84,16 +85,89 @@ def test_every_aws_host_detects_as_aws(host):
     assert profile.response_checksum_validation is None
 
 
+@pytest.mark.parametrize("partition", PARTITIONS, ids=lambda p: p["id"])
+def test_every_partition_s3_host_detects_as_aws(partition):
+    hosts = partition_s3_hosts(partition)
+    assert hosts
+    for host in hosts:
+        assert detect(f"https://{host}").id == "aws", host
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "s3.eusc-de-east-1.amazonaws.eu",  # AWS European Sovereign Cloud
+        "s3.us-iso-east-1.c2s.ic.gov",
+        "s3.us-isob-east-1.sc2s.sgov.gov",
+        "s3.eu-isoe-west-1.cloud.adc-e.uk",
+        "s3.us-isof-south-1.csp.hci.ic.gov",
+    ],
+)
+def test_aws_partitions_outside_amazonaws_com_are_aws(host):
+    assert detect(f"https://{host}").id == "aws"
+    assert detect(f"https://{host.upper()}.").id == "aws"
+
+
+@pytest.mark.parametrize(
+    "url",
+    ["https://amazonaws.eu.evil.com", "https://evilamazonaws.eu", "https://notc2s.ic.gov"],
+)
+def test_partition_look_alikes_are_not_aws(url):
+    assert detect(url).id == "custom"
+
+
+def test_fallback_patterns_without_any_domains(monkeypatch):
+    # The aws profile's patterns in providers.toml still catch AWS hosts.
+    monkeypatch.setattr(aws, "aws_domains", lambda: ())
+    assert detect("https://s3.us-east-1.amazonaws.com").id == "aws"
+    assert detect("https://s3.cn-north-1.amazonaws.com.cn").id == "aws"
+
+
+def test_fallback_domains_when_partition_data_is_missing(monkeypatch):
+    monkeypatch.setattr(aws.botocore.loaders.Loader, "load_data", _raise_missing)
+    aws.partitions.cache_clear()
+    aws.aws_domains.cache_clear()
+    try:
+        assert aws.aws_domains() == aws.FALLBACK_DOMAINS
+        assert aws.is_aws_host("s3.us-east-1.amazonaws.com")
+    finally:
+        aws.partitions.cache_clear()
+        aws.aws_domains.cache_clear()
+
+
+def _raise_missing(*args, **kwargs):
+    raise OSError("no data")
+
+
 # --- S1: hostname parsing ---
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://s3.amazonaws.com@evil.com",
+        "https://user:pass@s3.amazonaws.com",
+        "https://abc.r2.cloudflarestorage.com@evil.com",
+        "https://KEY:SECRET@bad_host.example.com",
+        "https://@storage.example.net",
+        "http://FAKEUSER@localhost:9000",
+        # raw secrets with "/" or "?" move the "@" out of the netloc
+        "https://KEY:abc/def@s3.us-west-004.backblazeb2.com",
+        "https://KEY:abc?def@s3.us-west-004.backblazeb2.com",
+    ],
+)
+def test_userinfo_rejected(url):
+    with pytest.raises(ValueError, match="must not contain a username or password") as info:
+        detect(url)
+    message = str(info.value)
+    before_at, _, after_at = url.partition("://")[2].partition("@")
+    assert not before_at or before_at not in message
+    assert after_at not in message  # not even the host is echoed
 
 
 @pytest.mark.parametrize(
     ("url", "profile_id"),
     [
-        # userinfo: the real host is after the "@"
-        ("https://s3.amazonaws.com@evil.com", "custom"),
-        ("https://user:pass@s3.amazonaws.com", "aws"),
-        ("https://abc.r2.cloudflarestorage.com@evil.com", "custom"),
         # look-alikes
         ("https://s3.amazonaws.com.evil.com", "custom"),
         ("https://evilamazonaws.com", "custom"),
@@ -173,6 +247,13 @@ def test_bad_port_rejected():
         detect("https://storage.example.net:99999")
 
 
+def test_bad_port_is_not_echoed():
+    # "https://KEY:SECRET" parses as host KEY with port SECRET.
+    with pytest.raises(ValueError, match="bad port") as info:
+        detect("https://FAKEKEYID:fake-secret-value")
+    assert "fake-secret-value" not in str(info.value)
+
+
 def test_parse_endpoint_returns_host_and_port():
-    assert parse_endpoint("https://user:pw@Example.COM.:8443/path?q=1") == ("example.com", 8443)
+    assert parse_endpoint("https://Example.COM.:8443/path?q=1") == ("example.com", 8443)
     assert parse_endpoint("https://example.com") == ("example.com", None)

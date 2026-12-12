@@ -5,9 +5,11 @@ import warnings
 import boto3
 import botocore.session
 import pytest
+from aws_partitions import PARTITIONS, partition_s3_hosts
 from botocore.config import Config
 
 import s3quirks
+from s3quirks.aws import AWS_SAMPLE_HOSTS
 from s3quirks.factory import (
     FROM_ARGUMENT,
     FROM_CONFIG,
@@ -18,7 +20,7 @@ from s3quirks.factory import (
     FROM_S3QUIRKS,
     resolve,
 )
-from s3quirks.profiles import AWS_SAMPLE_HOSTS, Profile
+from s3quirks.profiles import Profile
 
 B2 = "https://s3.us-west-004.backblazeb2.com"
 R2 = "https://abc123.r2.cloudflarestorage.com"
@@ -304,6 +306,31 @@ def test_aws_endpoints_change_nothing(host):
     assert s3.meta.config.response_checksum_validation == "when_supported"
 
 
+@pytest.mark.parametrize("partition", PARTITIONS, ids=lambda p: p["id"])
+def test_every_partition_s3_host_changes_nothing(partition):
+    # S2: the regional and dualstack S3 hostnames of every AWS partition, including the
+    # European Sovereign Cloud and the isolated partitions outside amazonaws.com.
+    user_config = Config(read_timeout=5)
+    for host in partition_s3_hosts(partition):
+        url = f"https://{host}"
+        assert resolve(url).changes_nothing, host
+        assert_untouched(s3quirks.config_for(url))
+        assert s3quirks.config_for(url, config=user_config) is user_config
+
+
+@pytest.mark.parametrize(
+    "url", ["https://s3.eusc-de-east-1.amazonaws.eu", "https://s3.us-iso-east-1.c2s.ic.gov"]
+)
+def test_client_for_partition_outside_amazonaws_com_changes_nothing(url):
+    ours = s3quirks.client(url).meta
+    plain = boto3.client("s3", endpoint_url=url).meta
+    assert ours.config.request_checksum_calculation == "when_supported"
+    assert ours.config.response_checksum_validation == "when_supported"
+    for name in ("signature_version", "s3", "region_name"):
+        assert getattr(ours.config, name) == getattr(plain.config, name), name
+    assert ours.region_name == plain.region_name
+
+
 def test_aws_endpoint_ignores_env_region_logic(monkeypatch):
     monkeypatch.setenv("AWS_DEFAULT_REGION", "eu-west-1")
     assert s3quirks.client("https://s3.eu-west-1.amazonaws.com").meta.region_name == "eu-west-1"
@@ -343,13 +370,25 @@ def test_no_warning_for_https_or_local_http(url):
         s3quirks.config_for(url)
 
 
-def test_warning_never_contains_userinfo():
-    url = "http://FAKEKEYID:fake-secret-value@storage.example.net"
-    with pytest.warns(UserWarning) as record:
-        s3quirks.config_for(url)
-    message = str(record[0].message)
-    assert "FAKEKEYID" not in message
-    assert "fake-secret-value" not in message
+@pytest.mark.parametrize(
+    "url",
+    [
+        "http://FAKEKEYID:fake-secret-value@storage.example.net",
+        "https://FAKEKEYID:fake-secret-value@s3.us-west-004.backblazeb2.com",
+        "https://FAKEKEYID:fake-secret-value@bad_host.example.com",
+        "https://FAKEKEYID@s3.us-east-1.amazonaws.com",
+    ],
+)
+@pytest.mark.parametrize("build", [s3quirks.config_for, s3quirks.client], ids=["config", "client"])
+def test_userinfo_in_endpoint_rejected(url, build):
+    # S3: credentials in the URL would end up in botocore's messages ("Invalid endpoint: ...").
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        with pytest.raises(ValueError, match="must not contain a username or password") as info:
+            build(url)
+    for text in [str(info.value), *(str(w.message) for w in record)]:
+        assert "FAKEKEYID" not in text
+        assert "fake-secret-value" not in text
 
 
 @pytest.fixture

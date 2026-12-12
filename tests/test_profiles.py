@@ -3,8 +3,8 @@ import re
 
 import pytest
 
+from s3quirks.aws import AWS_SAMPLE_HOSTS, aws_sample_hosts
 from s3quirks.profiles import (
-    AWS_SAMPLE_HOSTS,
     FEATURE_IDS,
     Profile,
     ProfileError,
@@ -87,12 +87,28 @@ def test_bundled_aws_profile_matches_every_aws_host(host):
     assert any(re.fullmatch(p, host) for p in aws.endpoint_patterns)
 
 
-@pytest.mark.parametrize("host", AWS_SAMPLE_HOSTS)
-def test_bundled_non_aws_profiles_never_match_aws_hosts(host):
-    # S2: no other provider may claim an AWS hostname.
-    for profile in load_profiles().values():
-        if profile.id != "aws":
-            assert not any(re.fullmatch(p, host) for p in profile.endpoint_patterns), profile.id
+def test_bundled_non_aws_profiles_never_match_aws_hosts():
+    # S2: no other provider may claim an AWS hostname, in any partition.
+    for host in aws_sample_hosts():
+        for profile in load_profiles().values():
+            if profile.id != "aws":
+                assert not any(re.fullmatch(p, host) for p in profile.endpoint_patterns), host
+
+
+@pytest.mark.parametrize(
+    "host",
+    [
+        "s3.eusc-de-east-1.amazonaws.eu",
+        "s3.dualstack.eusc-de-east-1.amazonaws.eu",
+        "s3.us-iso-east-1.c2s.ic.gov",
+        "s3.us-isob-east-1.sc2s.sgov.gov",
+        "s3.eu-isoe-west-1.cloud.adc-e.uk",
+        "s3.us-isof-east-1.csp.hci.ic.gov",
+        "s3.us-east-1.api.aws",
+    ],
+)
+def test_sample_hosts_cover_every_partition(host):
+    assert host in aws_sample_hosts()
 
 
 def test_bundled_last_verified_not_in_future():
@@ -207,6 +223,13 @@ def test_bad_entry_rejected(changes, message):
         r"^s3-fips\.[a-z0-9.-]+\.amazonaws\.com$",  # FIPS hosts
         r"^.+\.amazonaws\.com\.cn$",  # China hosts
         r"^s3\.amazonaws\.com$",  # the legacy global host
+        r"^s3\.[a-z0-9-]+\.amazonaws\.eu$",  # AWS European Sovereign Cloud
+        r"^s3\.dualstack\.[a-z0-9-]+\.amazonaws\.eu$",
+        r"^s3\.[a-z0-9-]+\.c2s\.ic\.gov$",  # isolated partitions
+        r"^s3\.[a-z0-9-]+\.sc2s\.sgov\.gov$",
+        r"^s3\.[a-z0-9-]+\.cloud\.adc-e\.uk$",
+        r"^s3\.[a-z0-9-]+\.csp\.hci\.ic\.gov$",
+        r"^s3\.[a-z0-9-]+\.api\.aws$",  # dualstack suffix
     ],
 )
 def test_non_aws_pattern_matching_aws_host_rejected(pattern):

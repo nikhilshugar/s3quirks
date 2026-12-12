@@ -70,6 +70,7 @@ s3quirks/
   SPEC.md
   src/s3quirks/
     __init__.py        # public API: client, config_for, detect, install, explain, Profile
+    aws.py             # AWS domains from botocore's partition data (S2)
     profiles.py        # load + validate providers.toml
     detect.py          # endpoint URL -> Profile
     factory.py         # config_for(), client()
@@ -135,7 +136,7 @@ Find the official S3 compatibility page for every other provider.
 
 ### AWS endpoints
 
-If `endpoint_url` is `None`, or the host is `amazonaws.com` / `amazonaws.com.cn` or a subdomain of either (including dualstack and FIPS hosts), change nothing. Never weaken AWS's integrity defaults. See Security rule S2.
+If `endpoint_url` is `None`, or the host is an AWS domain or a subdomain of one (including dualstack and FIPS hosts), change nothing. The AWS domains are every partition's `dnsSuffix` and `dualStackDnsSuffix` in botocore's own partition data (`botocore/data/partitions.json`): `amazonaws.com`, `amazonaws.com.cn`, `amazonaws.eu` (AWS European Sovereign Cloud), the isolated partitions (`c2s.ic.gov`, `sc2s.sgov.gov`, `cloud.adc-e.uk`, `csp.hci.ic.gov`), `api.aws` and so on. `amazonaws.com` and `amazonaws.com.cn`, and the `aws` profile's patterns, stay as a fallback if that data can't be read. Never weaken AWS's integrity defaults. See Security rule S2.
 
 ### Generic fallback (unknown, non-AWS endpoint)
 
@@ -170,13 +171,13 @@ For every non-AWS endpoint, known provider or not, set `signature_version="s3v4"
 
 Each rule names the feature(s) that enforce it. A feature is not done until the tests for its rules exist and pass.
 
-**S1 - Hostname parsing (F3).** Parse `endpoint_url` with `urllib.parse` and use `.hostname`, never string slicing. Lowercase it and strip one trailing dot. Reject hostnames over 253 characters. Match every pattern against the whole hostname (`re.fullmatch`), never a substring. Tests: userinfo tricks (`https://s3.amazonaws.com@evil.com` is `evil.com`, not AWS), look-alikes (`s3.amazonaws.com.evil.com`, `evilamazonaws.com`), uppercase hosts, trailing dots, and a 254-character hostname.
+**S1 - Hostname parsing (F3).** Parse `endpoint_url` with `urllib.parse` and use `.hostname`, never string slicing. Lowercase it and strip one trailing dot. Reject hostnames over 253 characters. Match every pattern against the whole hostname (`re.fullmatch`), never a substring. Reject URLs with userinfo (see S3). Tests: userinfo tricks (`https://s3.amazonaws.com@evil.com` is rejected, never treated as AWS), look-alikes (`s3.amazonaws.com.evil.com`, `evilamazonaws.com`), uppercase hosts, trailing dots, and a 254-character hostname.
 
-**S2 - Never change AWS (F2, F3, F4).** Never change anything for AWS endpoints, including `amazonaws.com.cn`, dualstack and FIPS hosts. F2: profile validation rejects any non-`aws` profile whose pattern matches a known AWS hostname, and an `aws` profile that sets any override. F3/F4: tests that standard, dualstack, FIPS and China S3 hosts detect as `aws` and get no changes.
+**S2 - Never change AWS (F2, F3, F4).** Never change anything for AWS endpoints in any partition, including `amazonaws.com.cn`, the European Sovereign Cloud, the isolated partitions, dualstack and FIPS hosts. One list of AWS domains, built from botocore's partition data plus the fallback (see "AWS endpoints"), is used both for detection and for validation. F2: profile validation rejects any non-`aws` profile whose pattern matches a known AWS hostname (the documented samples plus the regional, dualstack, FIPS and virtual-host S3 hostnames of every region of every partition), and an `aws` profile that sets any override. F3/F4: tests that standard, dualstack, FIPS and China S3 hosts, and the regional and dualstack S3 hostname of every region of every partition in botocore's data, detect as `aws` and get no changes.
 
-**S3 - No secrets in output (F5, F6, F7).** Error notes, CLI output and probe output never contain access keys, secret keys, session tokens, signatures or full presigned URLs. Never log request headers. Tests: use fake credentials defined in the test and assert that none of them, and no `X-Amz-Signature` / `X-Amz-Credential` / `X-Amz-Security-Token` value, appears in any note or output.
+**S3 - No secrets in output (F5, F6, F7).** Error notes, CLI output and probe output never contain access keys, secret keys, session tokens, signatures or full presigned URLs. Never log request headers. Endpoint URLs that contain a username or password (any `@`) are rejected everywhere an endpoint is accepted (`client`, `config_for`, `detect`, `explain`, `probe` and the CLI), with an error that doesn't echo the URL or any part of it; the kill switch (S7) is the only exception, because then s3quirks does nothing at all. The CLI prints only its own error messages; for any other exception (botocore's `Invalid endpoint: <URL>`, for example) it prints a short description without the message. Tests: use fake credentials defined in the test and assert that none of them, and no `X-Amz-Signature` / `X-Amz-Credential` / `X-Amz-Security-Token` value, appears in any note or output; userinfo URLs are rejected by every entry point without echo; a botocore error message never reaches CLI output.
 
-**S4 - Probe stays inside its prefix (F7).** The probe only touches keys under its own random `s3quirks-probe-<random>/` prefix: it never lists or deletes outside it, and never creates or deletes buckets. Any unfinished multipart upload is aborted in a `finally` block. Presigned URLs expire within 60 seconds and are never printed. Tests: every list, delete and abort call targets the prefix; no `CreateBucket` / `DeleteBucket` calls are made; presigned `ExpiresIn` is at most 60; the abort runs when a check fails mid-upload.
+**S4 - Probe stays inside its prefix (F7).** The probe only touches keys under its own random `s3quirks-probe-<random>/` prefix: it never lists or deletes outside it, and never creates or deletes buckets. Any unfinished multipart upload is aborted in a `finally` block. Presigned URLs expire within 60 seconds and are never printed. The presigned GET fetches only `http` and `https` URLs and never follows redirects (a 3xx fails the check). Tests: every list, delete and abort call targets the prefix; no `CreateBucket` / `DeleteBucket` calls are made; presigned `ExpiresIn` is at most 60; the abort runs when a check fails mid-upload; a redirect is not followed; other URL schemes are refused.
 
 **S5 - Credentials only from the boto3 chain (F6, F7).** Never accept credentials as CLI flags. Use only the normal boto3 credential chain. Test: no CLI option name contains `key`, `secret`, `token`, `password` or `credential`.
 

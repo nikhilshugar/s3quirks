@@ -332,6 +332,61 @@ def test_detect_output_never_contains_secrets(capsys, url, as_json):
         assert secret not in out + err
 
 
+USERINFO_URLS = [
+    f"https://{FAKE_KEY_ID}:{FAKE_SECRET}@s3.us-west-004.backblazeb2.com",
+    f"https://{FAKE_KEY_ID}:{FAKE_SECRET}@bad_host.example.com",
+    f"http://{FAKE_KEY_ID}@localhost:9000",
+]
+
+
+@pytest.mark.parametrize("url", USERINFO_URLS)
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["detect", "{url}"],
+        ["explain", error_line("SignatureDoesNotMatch", "PutObject"), "--endpoint", "{url}"],
+        ["probe", "--endpoint", "{url}", "--bucket", "b"],
+    ],
+    ids=["detect", "explain", "probe"],
+)
+def test_userinfo_endpoint_rejected_without_echo(capsys, monkeypatch, url, argv):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAS3QUIRKSFAKE0002")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "fake-chain-secret")
+    code, out, err = run(capsys, *(arg.replace("{url}", url) for arg in argv))
+    assert code == 2
+    assert out == ""
+    assert "must not contain a username or password" in err
+    assert url not in err
+    for secret in FORBIDDEN_IN_OUTPUT:
+        assert secret not in err
+
+
+def test_botocore_error_messages_are_not_printed(capsys, monkeypatch):
+    # botocore raises ValueError("Invalid endpoint: <full URL>") for this hostname.
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAS3QUIRKSFAKE0002")
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", "fake-chain-secret")
+    url = f"https://bad_host.example.com/?X-Amz-Signature={FAKE_SIGNATURE}"
+    code, out, err = run(capsys, "probe", "--endpoint", url, "--bucket", "b")
+    assert code == 2
+    assert out == ""
+    assert "Invalid endpoint" not in err
+    assert "bad_host" not in err
+    assert FAKE_SIGNATURE not in err
+    assert "details not shown" in err
+
+
+def test_unexpected_errors_print_no_message(capsys, monkeypatch):
+    def boom(args):
+        raise RuntimeError(f"failed for https://{FAKE_KEY_ID}:{FAKE_SECRET}@host")
+
+    monkeypatch.setattr(cli, "run_profiles", boom)
+    code, out, err = run(capsys, "profiles")
+    assert code == 1
+    assert "RuntimeError" in err
+    for secret in FORBIDDEN_IN_OUTPUT:
+        assert secret not in out + err
+
+
 # --- S5: no option accepts credentials ---
 
 

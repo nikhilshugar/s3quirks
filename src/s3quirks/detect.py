@@ -7,9 +7,15 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from s3quirks.aws import is_aws_host
 from s3quirks.profiles import Profile, load_profiles
 
 MAX_HOSTNAME_LENGTH = 253
+
+
+class InputError(ValueError):
+    """Bad input to s3quirks. The message never contains the endpoint URL, so it is safe to
+    print."""
 
 
 @functools.cache
@@ -25,22 +31,31 @@ def provider_ids() -> list[str]:
 def parse_endpoint(endpoint_url: str) -> tuple[str, int | None]:
     """Return (hostname, explicit port) for an endpoint URL.
 
-    The hostname is lowercased and has one trailing dot removed. Raises ValueError for a URL
-    without a hostname, a hostname over 253 characters, or a bad port.
+    The hostname is lowercased and has one trailing dot removed. Raises InputError (a
+    ValueError) for a URL without a hostname, a URL with a username or password, a hostname
+    over 253 characters, or a bad port. The URL is never echoed back in the message.
     """
     parts = urlsplit(endpoint_url)
     host = parts.hostname or ""  # .hostname drops userinfo and lowercases
     if host.endswith("."):
         host = host[:-1]
     if parts.scheme.lower() not in ("http", "https") or not host:
-        # The URL is not echoed back: it could carry credentials as userinfo.
-        raise ValueError("endpoint_url must look like https://host")
+        raise InputError("endpoint_url must look like https://host")
+    if "@" in endpoint_url:
+        # Credentials in the URL would end up in botocore's error messages and logs. Any "@"
+        # counts, not only one in .netloc: a raw secret with "/" or "?" in it moves the "@"
+        # into the path or query.
+        raise InputError(
+            "endpoint_url must not contain a username or password (no '@'); s3quirks takes "
+            "credentials only from the boto3 credential chain"
+        )
     if len(host) > MAX_HOSTNAME_LENGTH:
-        raise ValueError(f"hostname is longer than {MAX_HOSTNAME_LENGTH} characters")
+        raise InputError(f"hostname is longer than {MAX_HOSTNAME_LENGTH} characters")
     try:
         port = parts.port
-    except ValueError as e:
-        raise ValueError(f"bad port in endpoint_url: {e}") from e
+    except ValueError:
+        # Not echoed: what looks like a port can be part of a secret ("https://KEY:SECRET").
+        raise InputError("bad port in endpoint_url") from None
     return host, port
 
 
@@ -54,7 +69,9 @@ def detect(endpoint_url: str | None) -> Profile | None:
     if endpoint_url is None:
         return None
     host, port = parse_endpoint(endpoint_url)
-    for profile in _bundled_profiles():
+    if is_aws_host(host):  # every domain in botocore's partition data (S2)
+        return next(profile for profile in _bundled_profiles() if profile.id == "aws")
+    for profile in _bundled_profiles():  # the aws patterns here are the fallback
         if any(re.fullmatch(pattern, host) for pattern in profile.endpoint_patterns):
             return with_host_region(profile, host)
     return custom_profile(host, port)
@@ -68,18 +85,19 @@ def is_disabled() -> bool:
 def find_profile(endpoint_url: str | None, provider: str | None = None) -> Profile | None:
     """The profile for `endpoint_url`, or the one named by `provider` (for custom domains).
 
-    Returns None when `endpoint_url` is None (plain AWS). Raises ValueError for an unknown
-    provider, a provider without an endpoint, or a provider forced onto an AWS endpoint.
+    Returns None when `endpoint_url` is None (plain AWS). Raises InputError (a ValueError) for
+    an unknown provider, a provider without an endpoint, or a provider forced onto an AWS
+    endpoint.
     """
     if endpoint_url is None:
         if provider not in (None, "aws"):
-            raise ValueError(f"provider={provider!r} needs an endpoint_url")
+            raise InputError(f"provider={provider!r} needs an endpoint_url")
         return None
     detected = detect(endpoint_url)
     if provider is None or provider == detected.id:
         return detected
     if detected.id == "aws":
-        raise ValueError(
+        raise InputError(
             "this is an AWS endpoint; s3quirks never changes AWS settings, so it can't be "
             f"treated as provider={provider!r}"
         )
@@ -95,7 +113,7 @@ def profile_for(endpoint_url: str, provider: str) -> Profile:
         if profile.id == provider:
             return with_host_region(profile, host)
     known = ", ".join([*provider_ids(), "custom"])
-    raise ValueError(f"unknown provider {provider!r}; known providers: {known}")
+    raise InputError(f"unknown provider {provider!r}; known providers: {known}")
 
 
 def custom_profile(host: str, port: int | None) -> Profile:

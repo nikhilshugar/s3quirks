@@ -1,8 +1,11 @@
 import base64
+import http.server
 import io
 import json
 import re
 import ssl
+import threading
+import urllib.request
 import warnings
 import zlib
 from dataclasses import dataclass
@@ -551,20 +554,90 @@ def test_clients_keep_tls_verification(fake, session, monkeypatch):
         assert kwargs.get("verify", True) is not False
 
 
-def test_presigned_fetch_verifies_tls(monkeypatch):
-    seen = {}
+def test_presigned_fetch_verifies_tls():
+    opener = probe._opener(None)
+    https = [h for h in opener.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+    assert len(https) == 1
+    context = https[0]._context
+    assert context.verify_mode == ssl.CERT_REQUIRED
+    assert context.check_hostname
 
-    class Answer(io.BytesIO):
-        status = 200
 
-    def fake_urlopen(url, timeout, context):
-        seen["context"] = context
-        return Answer(b"hi")
+def test_presigned_fetch_has_no_redirect_or_other_scheme_handlers():
+    handlers = {type(h) for h in probe._opener(None).handlers}
+    assert urllib.request.HTTPRedirectHandler not in handlers
+    for other in ("FileHandler", "FTPHandler", "DataHandler", "UnknownHandler"):
+        assert getattr(urllib.request, other) not in handlers
 
-    monkeypatch.setattr(probe.urllib.request, "urlopen", fake_urlopen)
-    assert probe._http_get("https://s3.example.net/b/k", None) == (200, b"hi")
-    assert seen["context"].verify_mode == ssl.CERT_REQUIRED
-    assert seen["context"].check_hostname
+
+@pytest.fixture
+def local_server():
+    """A local HTTP server: /redirect answers 302 to /target, /target answers 200."""
+    hits = []
+
+    class Handler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            hits.append(self.path)
+            if self.path == "/redirect":
+                self.send_response(302)
+                self.send_header("Location", f"http://127.0.0.1:{port}/target")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+            else:
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+        def log_message(self, *args):
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    port = server.server_address[1]
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{port}", hits
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def test_presigned_fetch_does_not_follow_redirects(local_server, monkeypatch):
+    monkeypatch.setenv("NO_PROXY", "*")
+    base, hits = local_server
+    assert probe._http_get(f"{base}/target", None) == (200, b"ok")
+    hits.clear()
+    assert probe._http_get(f"{base}/redirect", None) == (302, b"")
+    assert hits == ["/redirect"]  # /target was never requested
+
+
+@pytest.mark.parametrize(
+    "url", ["file:///etc/passwd", "ftp://example.net/k", "data:,hi", "FILE:///C:/x", "nope"]
+)
+def test_presigned_fetch_only_http_and_https(url, monkeypatch):
+    opened = []
+    monkeypatch.setattr(probe, "_opener", lambda ca_bundle: opened.append(url))
+    with pytest.raises(probe.UnsupportedURLError):
+        probe._http_get(url, None)
+    assert opened == []
+
+
+def test_presigned_redirect_fails_the_check(fake, session, monkeypatch):
+    monkeypatch.setattr(probe, "_http_get", lambda url, ca_bundle: (307, b""))
+    check = run(session).check(6)
+    assert check.status == probe.FAIL
+    assert "redirect" in check.detail
+
+
+def test_presigned_non_http_url_fails_the_check(fake, session, monkeypatch):
+    def not_http(url, ca_bundle):
+        raise probe.UnsupportedURLError("only http and https URLs are fetched")
+
+    monkeypatch.setattr(probe, "_http_get", not_http)
+    check = run(session).check(6)
+    assert check.status == probe.FAIL
+    assert "not an http or https URL" in check.detail
 
 
 # --- CLI ---

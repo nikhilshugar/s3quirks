@@ -1,8 +1,9 @@
 """The `s3quirks` command.
 
 Credentials are never accepted as options: anything that needs them uses the normal boto3
-credential chain. Endpoint URLs are never printed, only their hostname, because a URL can
-carry credentials as userinfo. Pasted error messages are never printed either.
+credential chain. Endpoint URLs with a username or password are rejected, and endpoint URLs
+are never printed, only their hostname. Pasted error messages, and error messages from botocore
+(which can contain the URL), are never printed either.
 """
 
 import argparse
@@ -11,7 +12,7 @@ import sys
 import textwrap
 
 from s3quirks import __version__, probe
-from s3quirks.detect import parse_endpoint, provider_ids
+from s3quirks.detect import InputError, parse_endpoint, provider_ids
 from s3quirks.explain import NOTE_PREFIX, explain, parse_error
 from s3quirks.factory import CHECKSUM_SETTINGS, resolve
 from s3quirks.profiles import Profile, load_profiles
@@ -94,9 +95,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     try:
         return args.run(args) or 0
-    except (BadInput, ValueError) as e:
+    except (BadInput, InputError) as e:  # our own messages, which never contain the URL
         print(f"s3quirks {args.command}: error: {e}", file=sys.stderr)
         return 2
+    except Exception as e:
+        # Messages from botocore and other libraries can contain the endpoint URL (for example
+        # "Invalid endpoint: <URL>"), so only a safe description is printed, never the message.
+        print(
+            f"s3quirks {args.command}: error: {probe.describe_error(e)} "
+            "(details not shown: they can contain the endpoint URL)",
+            file=sys.stderr,
+        )
+        return 2 if isinstance(e, ValueError) else 1
 
 
 # --- detect ---

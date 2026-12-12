@@ -7,6 +7,8 @@ from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
+from s3quirks.aws import aws_sample_hosts
+
 ADDRESSING_STYLES = ("virtual", "path", "auto")
 CHECKSUM_MODES = ("when_required", "when_supported")
 FEATURE_IDS = (
@@ -20,23 +22,6 @@ FEATURE_IDS = (
     "cors",
     "sse_c",
     "multipart_copy",
-)
-
-# Real S3 hostnames from the AWS endpoint docs (https://docs.aws.amazon.com/general/latest/gr/s3.html
-# and https://docs.amazonaws.cn/en_us/general/latest/gr/endpoints-Beijing.html). No profile other
-# than "aws" may match any of them, so s3quirks never changes AWS behaviour.
-AWS_SAMPLE_HOSTS = (
-    "s3.amazonaws.com",
-    "my-bucket.s3.amazonaws.com",
-    "s3.us-east-1.amazonaws.com",
-    "my-bucket.s3.us-east-1.amazonaws.com",
-    "s3.us-west-2.amazonaws.com",
-    "s3.dualstack.us-east-2.amazonaws.com",
-    "s3-fips.us-east-1.amazonaws.com",
-    "s3-fips.dualstack.us-west-2.amazonaws.com",
-    "s3.cn-north-1.amazonaws.com.cn",
-    "s3.dualstack.cn-north-1.amazonaws.com.cn",
-    "my-bucket.s3.cn-north-1.amazonaws.com.cn",
 )
 
 # Fields that would change boto3's behaviour. The "aws" profile must not set any of them.
@@ -161,7 +146,8 @@ def profile_from_dict(entry: dict) -> Profile:
     for pattern in entry.get("endpoint_patterns", []):
         regex = _compile(pattern, "endpoint_patterns", fail)
         if pid != "aws":
-            for host in AWS_SAMPLE_HOSTS:
+            # No profile other than "aws" may match an AWS hostname (S2).
+            for host in aws_sample_hosts():
                 if regex.fullmatch(host):
                     raise fail(f"pattern {pattern!r} matches the AWS hostname {host!r}")
     if pid == "aws":
