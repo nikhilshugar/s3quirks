@@ -1,7 +1,14 @@
 # s3quirks
 
+[![PyPI version](https://img.shields.io/pypi/v/s3quirks)](https://pypi.org/project/s3quirks/)
+[![CI](https://github.com/nikhilshugar/s3quirks/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nikhilshugar/s3quirks/actions/workflows/ci.yml)
+[![Python versions](https://img.shields.io/pypi/pyversions/s3quirks)](https://pypi.org/project/s3quirks/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 Configure boto3 correctly for S3-compatible providers (Cloudflare R2, Backblaze B2, MinIO,
 Ceph RGW, ...) and get a plain-English cause and fix for their cryptic errors.
+
+**Requirements:** Python 3.11+ and boto3 1.36+.
 
 Each S3-compatible provider needs slightly different boto3 settings: addressing style, region,
 checksum behaviour. Since boto3/botocore 1.36, the SDK sends new integrity checksum headers by
@@ -23,6 +30,9 @@ s3 = s3quirks.client(endpoint_url="https://<ACCOUNT_ID>.r2.cloudflarestorage.com
 s3.put_object(Bucket="my-bucket", Key="hello.txt", Body=b"hi")
 ```
 
+Credentials come from the usual boto3 sources (env vars, `~/.aws/credentials`, ...) or can be
+passed as keyword arguments like `aws_access_key_id=...`, exactly as with boto3.
+
 `s3quirks.client()` returns a normal `boto3.client("s3", ...)`; any other keyword argument is
 passed through. If you build your own clients, ask for the `Config` instead:
 
@@ -38,6 +48,13 @@ s3quirks.install(s3)  # optional: adds hints to errors
 
 For a provider behind your own domain (such as MinIO at `https://storage.mycompany.com`), name
 it: `s3quirks.client(endpoint_url=..., provider="minio")`.
+
+## Status
+
+This is an early 0.1 release. For providers whose docs don't say how they handle checksums,
+s3quirks uses the safe fallback (`when_required`, see [Checksums](#checksums-what-s3quirks-turns-off-and-how-to-turn-it-back-on)),
+and `s3quirks probe` can check what a provider actually does. Contributions are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Before and after
 
@@ -109,7 +126,7 @@ isolated partitions, dualstack and FIPS hosts) keep boto3's defaults. The list c
 botocore's own partition data.
 
 Endpoint URLs with a username or password (`https://user:pass@host`) are rejected: s3quirks
-takes credentials only from the normal boto3 credential chain.
+never takes credentials from the URL, only from boto3's usual sources or keyword arguments.
 
 ## How it decides
 
