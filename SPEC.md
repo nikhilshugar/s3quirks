@@ -16,7 +16,22 @@ Each S3-compatible provider needs slightly different boto3 settings (addressing 
 - Not a conformance test suite (ceph/s3-tests and msst-s3 already exist).
 - Not a new S3 client. It only configures boto3.
 - S3 only. No other AWS services.
-- No async (aiobotocore) support and no Go port yet. See "Later" at the bottom.
+- No async (aiobotocore) support (planned for v0.2, see F9) and no Go port yet (see "Later" at the bottom).
+
+### Goals (v0.2)
+
+- Work where people actually configure S3 in Python: Django, pandas/Dask/fsspec, async code.
+- Reach beyond Python: export settings for the AWS CLI and other SDKs through `~/.aws/config`.
+- Keep provider data verified and current, and show the source for every value.
+- Make output dependable for scripts and other tools: stable ids, versioned JSON, typed API.
+- Test end to end against real S3-compatible servers, not only mocks.
+
+### Non-goals (v0.2)
+
+- No new runtime dependencies (`boto3` only). Integrations return plain dicts or import optional packages lazily.
+- No breaking changes to the 0.1 API.
+- Never write to `~/.aws` or any user file. Commands print; the user decides what to save.
+- No secrets in CI.
 
 ## Target user experience
 
@@ -191,6 +206,8 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 **S10 - Reporting vulnerabilities (F8).** `SECURITY.md` explains how to report a vulnerability privately (GitHub private vulnerability reporting), not through public issues.
 
+**S11 - Generated config never contains credentials (F9, F10).** `django_options()`, `s3fs_options()`, the async helper and `aws-profile` output never include access keys, secret keys or session tokens, even when `AWS_*` variables or `~/.aws/credentials` are set. Test this with fake credentials in the environment.
+
 ## Features - build in order, one at a time
 
 ### F1 - Scaffold
@@ -272,9 +289,109 @@ Output: a results table, a suggested `botocore.config.Config(...)` snippet, and 
 
 **Done when:** the README table matches the TOML (test this), `uv build` produces a wheel and sdist, a test install from the wheel imports and runs `s3quirks --version`, and the S8 and S9 tests pass.
 
-## Later (not v0.1)
+### v0.2 build order
 
-- aiobotocore support (the async client behind s3fs)
-- A community results matrix built from submitted probe outputs
-- More providers
-- A Go module for aws-sdk-go-v2, which had the same checksum break
+F9, F11, F14, then F10, F12, F13. Build one feature per request and stop after each. If time runs short, the first three ship as 0.2.0. Security rules S1-S11 apply to every new entry point.
+
+### F9 - Framework integrations
+
+- `s3quirks.django_options(endpoint_url, *, provider=None, region_name=None, config=None) -> dict`
+  - Returns `{"endpoint_url": ..., "region_name": ..., "client_config": Config(...)}` for `STORAGES[...]["OPTIONS"]`.
+  - django-storages' `client_config` overrides its `addressing_style` and `signature_version` options, so both must live inside the returned Config.
+  - Check against the current docs of both `django-storages` (`storages.backends.s3.S3Storage`) and `django-storages-s3` (`storages.s3.S3Storage`) and test with each.
+- `s3quirks.s3fs_options(endpoint_url, *, provider=None, region_name=None) -> dict`
+  - Returns `{"endpoint_url": ..., "client_kwargs": {"region_name": ...}, "config_kwargs": {...}}`, usable as pandas/Dask `storage_options` or as `s3fs.S3FileSystem(**options)`.
+  - `s3fs` is not a dependency.
+- Async: check whether `config_for()` works with `aiobotocore`'s `create_client`. If it needs `AioConfig`, add `aio_config_for()` that imports `aiobotocore` lazily and raises a clear error when it isn't installed.
+- AWS endpoints and `S3QUIRKS_DISABLE=1`: every helper changes nothing (returns only what the user passed).
+- README sections: "Use with Django", "Use with pandas, Dask and s3fs", "Use with aiobotocore".
+
+**Done when:** unit tests cover each helper (precedence, AWS, kill switch, S3/S11 leak tests), and the F14 end-to-end jobs upload and download through each integration.
+
+### F10 - Export for the AWS CLI and other SDKs
+
+`s3quirks aws-profile <endpoint_url> --name NAME [--provider P] [--region R] [--json]` prints a profile block to paste into `~/.aws/config`. Shape (values depend on the provider):
+
+```ini
+[profile NAME]
+region = <region>
+request_checksum_calculation = <mode>
+response_checksum_validation = <mode>
+services = s3quirks-NAME
+
+[services s3quirks-NAME]
+s3 =
+  endpoint_url = <endpoint>
+```
+
+- Add nested `s3 =` settings such as `addressing_style` only where AWS documents them, and say in the README which tools read which keys (check the "Support by AWS SDKs and tools" tables in the AWS SDKs and Tools Reference Guide).
+- AWS endpoints: print that there is nothing to change, exit 0.
+- Print only. Never write files. Never print credentials (S11).
+
+**Done when:** output tests for every bundled provider, the AWS case and the no-credentials rule; the F14 end-to-end job copies a file with the AWS CLI using only the generated profile (via `AWS_CONFIG_FILE` pointing to a temp file).
+
+### F11 - Provider data refresh and new providers
+
+- Re-verify every existing profile against current official docs. Change a value only when the docs support it, update `last_verified`, and list every change in the CHANGELOG. Check in particular:
+  - Cloudflare R2: reported fixed in early 2025. Its docs list CRC32, CRC32C, SHA1, SHA256 and CRC64NVME checksums.
+  - Backblaze B2: support for the new checksum headers was reported in July 2025, but some of its SDK pages still say otherwise.
+  - DigitalOcean Spaces: PutObject lists `x-amz-checksum-*` as supported.
+  - For these three, leave the checksum fields unset unless an official page or release note confirms that boto3's default (trailing CRC32 over `aws-chunked`) works. Record what is still unverified in `notes`. A passing `s3quirks probe` against a real account is supporting evidence, not a source.
+  - MinIO: the community repository was archived in 2026 and is source-only; current docs describe MinIO AIStor. Update notes and sources.
+- New hosted providers (matched by hostname): Hetzner Object Storage, Scaleway Object Storage, OVHcloud Object Storage, Akamai (Linode) Object Storage, Storj.
+- New self-hosted providers (selected with `provider=`, never matched by hostname): Garage, SeaweedFS.
+  - Garage signs with the region set in its `s3_region` (default `"garage"`) and defaults to path-style; confirm against its docs and compatibility table.
+- Add only the providers listed here.
+- Fix wording that is now too strong. Where README, SPEC.md or a hint says "many" providers reject the default checksums, say that some providers and older self-hosted versions do, and that several have since fixed it. Mention that `s3quirks probe` shows whether a provider still needs `when_required`.
+- `s3quirks detect --sources` shows the source URL and `last_verified` for every value that came from a profile.
+- Same rules as F2, including the AWS-hostname validation.
+
+**Done when:** validation passes, the README table is regenerated, every new value has an official source, and the detection table tests cover each new provider.
+
+### F12 - Keep the data fresh
+
+- `.github/workflows/freshness.yml`: runs monthly and on manual dispatch. One job, `permissions: contents: read, issues: write`, no secrets, actions pinned to SHAs.
+- It runs `scripts/stale_profiles.py`, which lists profiles whose `last_verified` is older than 180 days, and opens or updates a single issue titled "Provider data to re-verify" (no duplicates).
+- Regular CI prints a warning (not a failure) for profiles older than 180 days.
+- Update the workflow checker tests so S8 still holds.
+- Note: GitHub pauses scheduled workflows in public repositories after 60 days without activity; re-enable it from the Actions tab if that happens.
+
+**Done when:** the script is unit-tested with fake dates and the workflow checker passes.
+
+### F13 - Dependable output for scripts and tools
+
+- Every `--json` output includes `"schema_version": 1`. Document the schema in `docs/json-output.md`; changes follow semantic versioning.
+- Stable hint ids next to R1-R5: `checksum-headers`, `region-mismatch`, `addressing-style`, `unsupported-feature`, `wrong-endpoint`. Add `s3quirks.Hint` (id, cause, fix, source) and `s3quirks.find_hint(exc, ...) -> Hint | None`. `explain()` keeps returning `str | None`.
+- `docs/errors.md`: one section per error users see - the exact error text, cause, fix and hint id. Link it from the README. A test checks it matches the rules so it can't drift.
+- Ship `py.typed`. Full type hints and a short docstring example on every public function, enforced by a test.
+
+**Done when:** every CLI command's JSON has `schema_version`, `find_hint` is tested for each rule, and the docs tests pass.
+
+### F14 - End-to-end testing and release checks
+
+1. **Unit tests:** existing suite plus everything above.
+2. **Compatibility matrix:** Python 3.11-3.15 on Ubuntu, Windows and macOS. Extra jobs pinned to the oldest supported `boto3`/`botocore` (1.36.0) and to the latest.
+3. **Real servers in CI** (Docker, pinned by digest, random credentials created at runtime): SeaweedFS (existing) and Garage. Confirm Garage publishes an official, maintained image before using it. Optional: MinIO built from source at a pinned commit with `go install`; never use third-party MinIO images.
+4. **User journeys**, against each real server, from the built wheel installed in a clean venv:
+   - quickstart: upload, download, presigned GET
+   - Django upload and read through django-storages
+   - pandas `to_csv` / `read_csv` round trip through s3fs
+   - aiobotocore upload and download
+   - AWS CLI copy using only the `aws-profile` output
+   - `s3quirks probe --multipart` passes and leaves nothing behind
+   - Integration packages are test-only dependencies.
+5. **Security regression:** for every new entry point, userinfo URLs are rejected without echoing; S3 hosts in every AWS partition are left unchanged; no credentials in any output (S11).
+6. **Packaging:** build, check that the metadata and README render on PyPI (`twine check` or equivalent), install the wheel in a clean venv, run `s3quirks --version`.
+7. **Manual live check before release** (local only, never in CI): run `s3quirks probe` against any real provider accounts available. Record only the provider name and pass/fail in the release notes. Never commit credentials or account ids.
+
+## Release checklist (v0.2)
+
+- All CI jobs green on `main`.
+- Version 0.2.0, CHANGELOG section with the date, README provider table regenerated.
+- Push tag `v0.2.0`, approve the `pypi` environment, then create the GitHub Release from the CHANGELOG section.
+
+## Later (not v0.2)
+
+- AWS's next-generation Python SDK is experimental and plans S3 support. Once it supports S3 and stabilises, add a config helper for it.
+- A community results matrix built from submitted `probe` outputs.
+- A Go module for `aws-sdk-go-v2`.
