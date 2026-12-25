@@ -29,6 +29,26 @@ jobs:
       - run: uv run pytest
       - run: uv run s3quirks --version
 
+  libraries:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { group: "--group django-storages", tests: tests/test_django_storages.py }
+          - { group: "--group django-storages-s3", tests: tests/test_django_storages.py }
+          - { group: "--no-dev --group aio", tests: tests/test_aio.py }
+    runs-on: ubuntu-latest
+    env:
+      S3QUIRKS_IT_REQUIRED: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+      - run: uv run --locked --isolated ${{ matrix.group }} pytest ${{ matrix.tests }}
+
   build:
     runs-on: ubuntu-latest
     steps:

@@ -24,6 +24,19 @@ s3quirks = "s3quirks.cli:main"
 
 [dependency-groups]
 dev = ["pytest", "ruff"]
+# Test-only: the libraries the integration helpers are tested with (see CONTRIBUTING.md).
+django-storages = ["django-storages[s3]"]
+django-storages-s3 = ["django-storages-s3; python_version >= '3.12'"]
+aio = ["aiobotocore", "pytest", "s3fs"]
+
+[tool.uv]
+conflicts = [
+    # Both packages install a top-level package called "storages".
+    [{ group = "django-storages" }, { group = "django-storages-s3" }],
+    # aiobotocore pins an older botocore. Apart from `dev`, it can't hold back the boto3 and
+    # botocore that the normal test run uses.
+    [{ group = "dev" }, { group = "aio" }],
+]
 
 [build-system]
 requires = ["hatchling"]

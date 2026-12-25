@@ -89,6 +89,7 @@ s3quirks/
     profiles.py        # load + validate providers.toml
     detect.py          # endpoint URL -> Profile
     factory.py         # config_for(), client()
+    integrations.py    # django_options(), s3fs_options() (F9)
     explain.py         # error rules + install()
     probe.py           # live checks (F7)
     cli.py             # `s3quirks` command
@@ -206,7 +207,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 **S10 - Reporting vulnerabilities (F8).** `SECURITY.md` explains how to report a vulnerability privately (GitHub private vulnerability reporting), not through public issues.
 
-**S11 - Generated config never contains credentials (F9, F10).** `django_options()`, `s3fs_options()`, the async helper and `aws-profile` output never include access keys, secret keys or session tokens, even when `AWS_*` variables or `~/.aws/credentials` are set. Test this with fake credentials in the environment.
+**S11 - Generated config never contains credentials (F9, F10).** `django_options()`, `s3fs_options()` and `aws-profile` output never include access keys, secret keys or session tokens, even when `AWS_*` variables or `~/.aws/credentials` are set. Test this with fake credentials in the environment.
 
 ## Features - build in order, one at a time
 
@@ -302,7 +303,7 @@ F9, F11, F14, then F10, F12, F13. Build one feature per request and stop after e
 - `s3quirks.s3fs_options(endpoint_url, *, provider=None, region_name=None) -> dict`
   - Returns `{"endpoint_url": ..., "client_kwargs": {"region_name": ...}, "config_kwargs": {...}}`, usable as pandas/Dask `storage_options` or as `s3fs.S3FileSystem(**options)`.
   - `s3fs` is not a dependency.
-- Async: check whether `config_for()` works with `aiobotocore`'s `create_client`. If it needs `AioConfig`, add `aio_config_for()` that imports `aiobotocore` lazily and raises a clear error when it isn't installed.
+- Async: `config_for()` works with `aiobotocore`'s `create_client` as it is (checked with aiobotocore 3.10.0: a plain `Config` is accepted), so there is no separate async helper. A user's `AioConfig` passed as `config=` keeps its class and async options.
 - AWS endpoints and `S3QUIRKS_DISABLE=1`: every helper changes nothing (returns only what the user passed).
 - README sections: "Use with Django", "Use with pandas, Dask and s3fs", "Use with aiobotocore".
 

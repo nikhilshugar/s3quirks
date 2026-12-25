@@ -199,7 +199,9 @@ def build_config(settings: Settings, config: Config | None) -> Config | None:
         return ours
     # Config.merge replaces the whole s3 dict, so merge its keys by hand.
     merged_s3 = {**s3, **(config.s3 or {})}
-    return ours.merge(config).merge(Config(s3=merged_s3))
+    # Start from the user's config to keep its class: an aiobotocore AioConfig has options that
+    # a plain Config doesn't accept.
+    return config.merge(ours).merge(config).merge(Config(s3=merged_s3))
 
 
 def warn_if_insecure(endpoint_url: str | None) -> None:

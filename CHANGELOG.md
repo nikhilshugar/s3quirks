@@ -4,6 +4,21 @@ All notable changes to this project are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
+## 0.2.0 - unreleased
+
+### Added
+
+- `s3quirks.django_options()`: `OPTIONS` for the S3 backends of django-storages and
+  django-storages-s3.
+- `s3quirks.s3fs_options()`: arguments for `s3fs.S3FileSystem`, also usable as pandas and Dask
+  `storage_options`.
+- `s3quirks.config_for()` is now tested with aiobotocore's `create_client`.
+
+### Fixed
+
+- `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options
+  (such as `connector_args`). Before, it raised `TypeError`.
+
 ## 0.1.0 - unreleased
 
 First release.

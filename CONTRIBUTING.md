@@ -56,6 +56,24 @@ skipped unless configured; its docstring shows how to start SeaweedFS in Docker 
 environment variables to set. CI runs it on every push against a pinned SeaweedFS image, with
 random throwaway credentials.
 
+## Library tests
+
+The Django, s3fs and aiobotocore helpers are also tested with the real libraries, without
+network access. Each set of libraries has its own dependency group, and the normal test run
+skips these tests:
+
+```
+uv run --isolated --group django-storages pytest tests/test_django_storages.py
+uv run --isolated --python 3.14 --group django-storages-s3 pytest tests/test_django_storages.py
+uv run --isolated --no-dev --group aio pytest tests/test_aio.py
+```
+
+- django-storages and django-storages-s3 both install a package called `storages`, so they
+  can't be installed together. django-storages-s3 needs Python 3.12+.
+- aiobotocore needs an older botocore than the newest boto3. `uv.lock` holds both versions, and
+  only the `aio` group gets the older one, so it can't be combined with `dev`.
+- `--isolated` uses a temporary environment, so your `.venv` keeps the normal versions.
+
 ## Code
 
 - Small readable modules, no frameworks. Runtime dependency is `boto3` only: ask in an issue

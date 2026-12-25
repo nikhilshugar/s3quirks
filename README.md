@@ -49,6 +49,75 @@ s3quirks.install(s3)  # optional: adds hints to errors
 For a provider behind your own domain (such as MinIO at `https://storage.mycompany.com`), name
 it: `s3quirks.client(endpoint_url=..., provider="minio")`.
 
+## Use with Django
+
+`django_options()` returns the `OPTIONS` that
+[django-storages](https://pypi.org/project/django-storages/) needs:
+
+```python
+import s3quirks
+
+STORAGES = {
+    "default": {
+        "BACKEND": "storages.backends.s3.S3Storage",
+        "OPTIONS": {
+            "bucket_name": "my-bucket",
+            **s3quirks.django_options("https://s3.us-west-004.backblazeb2.com"),
+        },
+    },
+    "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+}
+```
+
+For [django-storages-s3](https://pypi.org/project/django-storages-s3/), use
+`"BACKEND": "storages.s3.S3Storage"`. Both packages ignore their own `addressing_style`,
+`signature_version` and `proxies` options when they get a `client_config`, which is what
+s3quirks returns. To set those, pass `config=Config(...)` to `django_options()`.
+
+## Use with pandas, Dask and s3fs
+
+`s3fs_options()` returns plain settings for [s3fs](https://s3fs.readthedocs.io/), which pandas
+and Dask use for `s3://` paths:
+
+```python
+import pandas as pd
+import s3fs
+import s3quirks
+
+options = s3quirks.s3fs_options("https://s3.us-west-004.backblazeb2.com")
+df = pd.read_csv("s3://my-bucket/data.csv", storage_options=options)
+fs = s3fs.S3FileSystem(**options)  # or use s3fs directly
+```
+
+Dask takes the same `storage_options=options`.
+
+## Use with aiobotocore
+
+`config_for()` works with [aiobotocore](https://aiobotocore.aio-libs.org) as it is:
+
+```python
+import asyncio
+
+import s3quirks
+from aiobotocore.session import get_session
+
+endpoint = "https://s3.us-west-004.backblazeb2.com"
+
+
+async def main():
+    config = s3quirks.config_for(endpoint)
+    async with get_session().create_client("s3", endpoint_url=endpoint, config=config) as s3:
+        await s3.put_object(Bucket="my-bucket", Key="hello.txt", Body=b"hi")
+
+
+asyncio.run(main())
+```
+
+You can pass your own `AioConfig` as `config=`. `s3quirks.install()` is only for boto3 clients.
+
+None of these return credentials: each library finds them in its usual places. For AWS
+endpoints, and with `S3QUIRKS_DISABLE=1`, they return only what you passed in.
+
 ## Status
 
 This is an early 0.1 release. For providers whose docs don't say how they handle checksums,

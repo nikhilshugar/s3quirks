@@ -2,11 +2,11 @@ import importlib.util
 from pathlib import Path
 
 import pytest
+from readme import README, section
 
 from s3quirks.profiles import load_profiles
 
 ROOT = Path(__file__).resolve().parent.parent
-README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def load_script():
@@ -15,13 +15,6 @@ def load_script():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
-
-
-def section(heading_start: str) -> str:
-    """The README section whose '## ' heading starts with `heading_start`."""
-    _, found, rest = README.partition("\n## " + heading_start)
-    assert found, f"README has no '## {heading_start}...' section"
-    return rest.split("\n## ", 1)[0]
 
 
 # --- the provider table matches providers.toml ---
