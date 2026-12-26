@@ -2,6 +2,7 @@
 #
 # Rules:
 # - Every value comes from the provider's official public docs, linked in `sources`.
+# - `value_sources` names the page (or pages) in `sources` that back each value.
 # - If the docs don't say, the field is left out and the generic fallback applies
 #   (checksums "when_required", region "us-east-1", addressing "auto" or "path").
 # - Unclear points go in `notes` as "TODO: unverified - ...".
@@ -19,7 +20,13 @@ sources = [
     "https://docs.aws.amazon.com/general/latest/gr/s3.html",
     "https://docs.amazonaws.cn/en_us/general/latest/gr/endpoints-Beijing.html",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://docs.aws.amazon.com/general/latest/gr/s3.html",
+    "https://docs.amazonaws.cn/en_us/general/latest/gr/endpoints-Beijing.html",
+]
 
 [[provider]]
 id = "cloudflare-r2"
@@ -28,53 +35,258 @@ endpoint_patterns = ['^[^.]+(\.[^.]+)?\.r2\.cloudflarestorage\.com$']
 default_region = "auto"
 unsupported = ["object_lock", "versioning", "acl", "presigned_post"]
 notes = """
-Endpoint is <ACCOUNT_ID>.r2.cloudflarestorage.com, or <ACCOUNT_ID>.<JURISDICTION>.r2.cloudflarestorage.com for a jurisdiction. \
+Endpoint is <ACCOUNT_ID>.r2.cloudflarestorage.com, or <ACCOUNT_ID>.<JURISDICTION>.r2.cloudflarestorage.com for a jurisdiction (eu, us, fedramp). \
+The bucket may go in the path or in the hostname (<BUCKET>.<ACCOUNT_ID>.r2.cloudflarestorage.com), so the generic "auto" addressing applies. \
 Region is "auto"; an empty value and "us-east-1" alias to it. \
 The checksum table lists CRC64NVME (full object) and CRC32, CRC32C, SHA1, SHA256 (composite). \
-TODO: unverified - whether boto3's default when_supported checksums work on every operation (several operations list x-amz-sdk-checksum-algorithm as not implemented); the generic when_required fallback applies. \
-TODO: unverified - addressing style; the docs show path-style URLs in examples but don't state which styles are supported."""
+TODO: unverified - whether boto3's default trailing CRC32 over aws-chunked works (no docs page or release note says so, and the AWS SDK for Java page says to turn chunked encoding off); the generic when_required fallback applies."""
 sources = [
     "https://developers.cloudflare.com/r2/api/s3/api/",
     "https://developers.cloudflare.com/r2/examples/aws/boto3/",
     "https://developers.cloudflare.com/r2/reference/data-location/",
     "https://developers.cloudflare.com/r2/api/s3/presigned-urls/",
+    "https://developers.cloudflare.com/r2/api/tokens/",
+    "https://developers.cloudflare.com/r2/platform/release-notes/",
+    "https://developers.cloudflare.com/r2/examples/aws/aws-sdk-java/",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://developers.cloudflare.com/r2/api/tokens/",
+    "https://developers.cloudflare.com/r2/api/s3/presigned-urls/",
+]
+default_region = ["https://developers.cloudflare.com/r2/api/s3/api/"]
+unsupported = [
+    "https://developers.cloudflare.com/r2/api/s3/api/",
+    "https://developers.cloudflare.com/r2/api/s3/presigned-urls/",
+]
 
 [[provider]]
 id = "backblaze-b2"
 name = "Backblaze B2"
-endpoint_patterns = ['^s3\.[a-z0-9-]+\.backblazeb2\.com$']
-region_from_host = '^s3\.([a-z0-9-]+)\.backblazeb2\.com$'
+endpoint_patterns = ['^([a-z0-9-]+\.)?s3\.[a-z0-9-]+\.backblazeb2\.com$']
+region_from_host = '^(?:[a-z0-9-]+\.)?s3\.([a-z0-9-]+)\.backblazeb2\.com$'
+unsupported = ["presigned_post"]
 notes = """
 Endpoint is s3.<region>.backblazeb2.com; an account is tied to one region. \
 The bucket may go in the hostname or the path, so the generic "auto" addressing applies. \
-ACLs are bucket-level only, with canned "private" and "public-read". Buckets are versioned by default. \
-TODO: unverified - behaviour with boto3 >= 1.36 default checksums; the generic when_required fallback applies. \
-TODO: unverified - lifecycle through the S3 API (missing from the supported-calls list, but not stated as unsupported)."""
+ACLs are bucket-level only, with canned "private" and "public-read"; another page lists ACLs as unsupported, so "acl" is not in the unsupported list. \
+Buckets are versioned by default. \
+Lifecycle rules can be set through the S3 API (Put Lifecycle Configuration). \
+TODO: unverified - behaviour with boto3 >= 1.36 default checksums (the Put Object page lists no checksum headers); the generic when_required fallback applies."""
 sources = [
     "https://www.backblaze.com/apidocs/introduction-to-the-s3-compatible-api",
     "https://www.backblaze.com/docs/cloud-storage-call-the-s3-compatible-api",
+    "https://www.backblaze.com/docs/cloud-storage-s3-compatible-api",
+    "https://www.backblaze.com/docs/cloud-storage-use-the-aws-sdk-for-ruby-with-backblaze-b2",
+    "https://www.backblaze.com/apidocs/s3-put-lifecycle-configuration",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = ["https://www.backblaze.com/docs/cloud-storage-call-the-s3-compatible-api"]
+region_from_host = [
+    "https://www.backblaze.com/docs/cloud-storage-use-the-aws-sdk-for-ruby-with-backblaze-b2",
+]
+unsupported = ["https://www.backblaze.com/docs/cloud-storage-s3-compatible-api"]
 
 [[provider]]
 id = "digitalocean-spaces"
 name = "DigitalOcean Spaces"
-endpoint_patterns = ['^[a-z0-9-]+\.digitaloceanspaces\.com$']
-region_from_host = '^([a-z0-9-]+)\.digitaloceanspaces\.com$'
+endpoint_patterns = ['^([a-z0-9-]+\.)?[a-z]{3}[0-9]+\.digitaloceanspaces\.com$']
+region_from_host = '^(?:[a-z0-9-]+\.)?([a-z]{3}[0-9]+)\.digitaloceanspaces\.com$'
 addressing_style = "virtual"
+request_checksum_calculation = "when_supported"
+response_checksum_validation = "when_supported"
 notes = """
-Endpoint is <region>.digitaloceanspaces.com. The Python 3 example uses region_name=<region> and addressing_style "virtual"; \
-the other SDK examples use "us-east-1" for bucket creation. \
-PutObject lists x-amz-checksum-* and x-amz-sdk-checksum-algorithm as supported headers. \
-TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default; the generic when_required fallback applies. \
+Endpoint is <region>.digitaloceanspaces.com or <bucket>.<region>.digitaloceanspaces.com. CDN and static website hostnames are not S3 endpoints and are not matched. \
+The Python 3 example uses region_name=<region> and addressing_style "virtual"; the other SDK examples use "us-east-1" for bucket creation. \
+boto3's default checksums (STREAMING-UNSIGNED-PAYLOAD-TRAILER) are supported since 21 January 2025, so they stay on. \
 TODO: unverified - If-Match / If-None-Match on PutObject (not in its supported headers list)."""
 sources = [
     "https://docs.digitalocean.com/products/spaces/reference/aws-sdks/",
     "https://docs.digitalocean.com/reference/api/spaces/",
+    "https://docs.digitalocean.com/release-notes/spaces/",
+    "https://docs.digitalocean.com/products/spaces/details/availability/",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://docs.digitalocean.com/reference/api/spaces/",
+    "https://docs.digitalocean.com/products/spaces/details/availability/",
+]
+region_from_host = [
+    "https://docs.digitalocean.com/reference/api/spaces/",
+    "https://docs.digitalocean.com/products/spaces/reference/aws-sdks/",
+]
+addressing_style = ["https://docs.digitalocean.com/products/spaces/reference/aws-sdks/"]
+request_checksum_calculation = ["https://docs.digitalocean.com/release-notes/spaces/"]
+response_checksum_validation = [
+    "https://docs.digitalocean.com/release-notes/spaces/",
+    "https://docs.digitalocean.com/reference/api/spaces/",
+]
+
+[[provider]]
+id = "hetzner"
+name = "Hetzner Object Storage"
+endpoint_patterns = ['^([a-z0-9-]+\.)?[a-z]{3}[0-9]+\.your-objectstorage\.com$']
+region_from_host = '^(?:[a-z0-9-]+\.)?([a-z]{3}[0-9]+)\.your-objectstorage\.com$'
+addressing_style = "virtual"
+notes = """
+Endpoint is <location>.your-objectstorage.com or <bucket>.<location>.your-objectstorage.com (locations fsn1, nbg1, hel1). \
+The boto3 example uses region_name=<location> and addressing_style "virtual". \
+Creating a bucket accepts only the canned ACLs "private" and "public-read". CopyObject works only within one bucket. \
+SSE-C is the only server-side encryption, and SSE-C encrypted objects can't be copied. \
+Conditional PUT and DELETE are not supported on versioned buckets. \
+TODO: unverified - behaviour with boto3 >= 1.36 default checksums; the generic when_required fallback applies. \
+TODO: unverified - presigned POST uploads (not mentioned)."""
+sources = [
+    "https://docs.hetzner.com/storage/object-storage/supported-actions/",
+    "https://docs.hetzner.com/storage/object-storage/overview/",
+    "https://docs.hetzner.com/storage/object-storage/getting-started/using-libraries/",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = ["https://docs.hetzner.com/storage/object-storage/overview/"]
+region_from_host = [
+    "https://docs.hetzner.com/storage/object-storage/getting-started/using-libraries/",
+]
+addressing_style = [
+    "https://docs.hetzner.com/storage/object-storage/getting-started/using-libraries/",
+]
+
+[[provider]]
+id = "scaleway"
+name = "Scaleway Object Storage"
+endpoint_patterns = [
+    '^([a-z0-9-]+\.)?s3\.[a-z]{2}-[a-z]{3}\.scw\.cloud$',
+    '^([a-z0-9-]+\.)?s3-vpc\.[a-z]{2}-[a-z]{3}\.scw\.eu$',
+]
+region_from_host = '^(?:[a-z0-9-]+\.)?s3(?:-vpc)?\.([a-z]{2}-[a-z]{3})\.scw\.(?:cloud|eu)$'
+notes = """
+Endpoint is s3.<region>.scw.cloud, or s3-vpc.<region>.scw.eu from a Private Network (regions fr-par, nl-ams, pl-waw, it-mil). \
+The bucket may go in the hostname or the path, so the generic "auto" addressing applies. \
+CRC32, CRC32C, SHA1, SHA256 and CRC64NVME checksums are listed as supported. \
+If-Match / If-None-Match are honored on PutObject. Sources are the pages of Scaleway's docs in its public docs repository. \
+TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default; the generic when_required fallback applies."""
+sources = [
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/api-clients/s3-api-support.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/concepts/glossary.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/api-clients/cli-tools-and-clients.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/macros/vpc/object-storage-private-access.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/vpc/how-to/enable-object-storage-private-access.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/objects/checksums.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/objects/conditional-writes.mdx",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/concepts/glossary.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/macros/vpc/object-storage-private-access.mdx",
+]
+region_from_host = [
+    "https://github.com/scaleway/docs-content/blob/main/pages/object-storage/api-clients/cli-tools-and-clients.mdx",
+    "https://github.com/scaleway/docs-content/blob/main/pages/vpc/how-to/enable-object-storage-private-access.mdx",
+]
+
+[[provider]]
+id = "ovhcloud"
+name = "OVHcloud Object Storage"
+endpoint_patterns = [
+    '^([a-z0-9-]+\.)?s3\.[a-z0-9-]+\.io\.cloud\.ovh\.net$',
+    '^s3\.[a-z0-9-]+\.perf\.cloud\.ovh\.net$',
+    '^([a-z0-9-]+\.)?pe-[0-9a-f]{8}\.s3\.[a-z0-9-]+\.endpoint\.cloud\.ovh\.net$',
+]
+region_from_host = '^(?:[a-z0-9-]+\.){0,2}s3\.(?!rbx-archive\.)([a-z0-9-]+)\.(?:io|perf|endpoint)\.cloud\.ovh\.net$'
+notes = """
+Endpoint is s3.<region>.io.cloud.ovh.net. s3.<region>.perf.cloud.ovh.net is a legacy endpoint, and pe-<id>.s3.<region>.endpoint.cloud.ovh.net is a Private Endpoint (beta). \
+The legacy Swift endpoint s3.<region>.cloud.ovh.net is a different product and is not matched. \
+The bucket may go in the hostname or the path, so the generic "auto" addressing applies. \
+Local Zones support fewer features than regions (no object copy, tagging or legal hold). \
+If-Match / If-None-Match are honored on PutObject. \
+TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default (the checksum guide says recent SDKs send a CRC checksum with every upload, but doesn't mention the trailing format); the generic when_required fallback applies. \
+TODO: unverified - region to sign with for s3.rbx-archive.io.cloud.ovh.net (the docs don't say, so none is read from that host; pass region_name). \
+TODO: unverified - endpoint hostnames of Local Zones and of the separate US service."""
+sources = [
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-s3-compliancy",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-location",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-getting-started-with-object-storage",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-private-endpoint",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-checksums",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-conditional-writes",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-location",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-private-endpoint",
+]
+region_from_host = [
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-getting-started-with-object-storage",
+    "https://docs.ovhcloud.com/en/guides/storage-and-backup/object-storage/s3-private-endpoint",
+]
+
+[[provider]]
+id = "akamai-linode"
+name = "Akamai (Linode) Object Storage"
+endpoint_patterns = ['^([a-z0-9-]+\.)?[a-z]{2}-[a-z]+-[0-9]+\.linodeobjects\.com$']
+request_checksum_calculation = "when_required"
+unsupported = ["checksum_headers"]
+notes = """
+Endpoint is <region>-<number>.linodeobjects.com. The hostname doesn't give the region reliably (in-bom-1 is in region in-bom-2, us-iad-18 in us-iad-2), so no region is read from it. \
+The bucket may go in the hostname or the path, so the generic "auto" addressing applies. Static website hostnames are not matched. \
+The docs say boto3 1.36.0 and later can fail to upload (SignatureDoesNotMatch, MissingContentLength, NotImplemented); when_required is their workaround and "may not work in all cases", and the alternative is boto3 1.35.99. \
+Versioning works only on E2 and E3 endpoints; object-level ACLs only on E0 and E1. \
+TODO: unverified - region to sign with (the boto3 example sets none); the generic us-east-1 fallback applies. \
+TODO: unverified - response checksum validation (the workaround only names request_checksum_calculation); the generic when_required fallback applies. \
+TODO: unverified - conditional writes and presigned POST uploads (not mentioned)."""
+sources = [
+    "https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details",
+    "https://techdocs.akamai.com/cloud-computing/docs/endpoint-types",
+    "https://techdocs.akamai.com/cloud-computing/docs/access-buckets-and-files-through-urls",
+    "https://techdocs.akamai.com/cloud-computing/docs/using-the-aws-sdk-for-python-boto3-with-object-storage",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = [
+    "https://techdocs.akamai.com/cloud-computing/docs/endpoint-types",
+    "https://techdocs.akamai.com/cloud-computing/docs/access-buckets-and-files-through-urls",
+]
+request_checksum_calculation = [
+    "https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details",
+]
+unsupported = ["https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details"]
+
+[[provider]]
+id = "storj"
+name = "Storj"
+endpoint_patterns = ['^gateway\.storjshare\.io$']
+addressing_style = "path"
+unsupported = ["acl", "lifecycle", "cors", "checksum_headers"]
+notes = """
+One global endpoint, gateway.storjshare.io, for the hosted S3 gateway. A self-hosted gateway needs provider="storj". \
+The docs say only boto3 up to 1.35.99 works normally, prefer a downgrade over when_required, and say when_required "may not even work", so test uploads with s3quirks probe. \
+UploadPartCopy is enabled only on request. \
+TODO: unverified - whether when_required is enough for boto3 >= 1.36; the generic when_required fallback applies. \
+TODO: unverified - region to sign with; the generic us-east-1 fallback applies. \
+TODO: unverified - conditional writes, SSE-C and presigned POST uploads (not in the compatibility table)."""
+sources = [
+    "https://storj.dev/dcs/api/s3/s3-compatibility",
+    "https://storj.dev/dcs/api/s3/s3-compatible-gateway",
+    "https://storj.dev/dcs/code/aws/nodejs",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = ["https://storj.dev/dcs/api/s3/s3-compatible-gateway"]
+addressing_style = ["https://storj.dev/dcs/code/aws/nodejs"]
+unsupported = ["https://storj.dev/dcs/api/s3/s3-compatibility"]
 
 [[provider]]
 id = "minio"
@@ -84,14 +296,20 @@ unsupported = ["acl"]
 notes = """
 Self-hosted, no fixed hostname: select it with provider="minio". \
 Virtual-host requests work only when MINIO_DOMAIN is set; otherwise only path-style is accepted. \
-The current official docs describe MinIO AIStor. \
-TODO: unverified - default region; the generic us-east-1 fallback applies. \
+The community repository was archived on 25 April 2026 and is source-only; the current official docs describe MinIO AIStor. \
+TODO: unverified - default region (the server's region is set with MINIO_SITE_REGION, but no default is documented); the generic us-east-1 fallback applies. \
 TODO: unverified - aws-chunked trailing checksums sent by boto3 >= 1.36 by default; the generic when_required fallback applies."""
 sources = [
     "https://docs.min.io/aistor/developers/s3-api-compatibility/",
     "https://docs.min.io/aistor/reference/aistor-server/settings/core/",
+    "https://docs.min.io/aistor/reference/aistor-server/settings/site/",
+    "https://github.com/minio/minio",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+addressing_style = ["https://docs.min.io/aistor/reference/aistor-server/settings/core/"]
+unsupported = ["https://docs.min.io/aistor/developers/s3-api-compatibility/"]
 
 [[provider]]
 id = "ceph-rgw"
@@ -100,15 +318,86 @@ addressing_style = "path"
 notes = """
 Self-hosted, no fixed hostname: select it with provider="ceph-rgw". \
 Virtual hosting of buckets needs rgw_dns_name (or zonegroup hostnames) configured on the server, so path-style is used. \
-Canned ACLs differ from AWS. Sources are the latest (development) docs. \
+Canned ACLs differ from AWS. Object lock, CORS and SSE-C are documented. Sources are the latest (development) docs. \
 TODO: unverified - region (the zonegroup name); the generic us-east-1 fallback applies. \
 TODO: unverified - behaviour with boto3 >= 1.36 default checksums; the generic when_required fallback applies. \
-TODO: unverified - object lock, conditional writes, CORS and SSE-C (not in the features table)."""
+TODO: unverified - conditional writes with PutObject (If-Match / If-None-Match are only documented for copies)."""
 sources = [
     "https://docs.ceph.com/en/latest/radosgw/s3/",
     "https://docs.ceph.com/en/latest/radosgw/config-ref/",
+    "https://docs.ceph.com/en/latest/radosgw/s3/bucketops/",
+    "https://docs.ceph.com/en/latest/radosgw/s3/objectops/",
+    "https://docs.ceph.com/en/latest/radosgw/encryption/",
 ]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+addressing_style = ["https://docs.ceph.com/en/latest/radosgw/config-ref/"]
+
+[[provider]]
+id = "garage"
+name = "Garage"
+default_region = "garage"
+addressing_style = "path"
+unsupported = ["acl", "versioning", "object_lock", "conditional_writes"]
+notes = """
+Self-hosted, no fixed hostname: select it with provider="garage". \
+The region must match s3_region in the server's config ("garage" by default); requests signed for another region fail with AuthorizationHeaderMalformed. \
+Path-style always works; virtual-host requests need root_domain configured on the server. \
+Trailing checksums (STREAMING-*-PAYLOAD-TRAILER) are supported from v1.1.0, and v2.0.0 added tests with then-current boto3 versions. \
+The server version can't be read from the endpoint, so the generic when_required fallback, which older versions need, applies."""
+sources = [
+    "https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/",
+    "https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/",
+    "https://garagehq.deuxfleurs.fr/documentation/connect/apps/",
+    "https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/",
+    "https://git.deuxfleurs.fr/Deuxfleurs/garage/releases.rss",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+default_region = ["https://garagehq.deuxfleurs.fr/documentation/connect/apps/"]
+addressing_style = ["https://garagehq.deuxfleurs.fr/documentation/reference-manual/configuration/"]
+unsupported = [
+    "https://garagehq.deuxfleurs.fr/documentation/reference-manual/s3-compatibility/",
+    "https://garagehq.deuxfleurs.fr/documentation/reference-manual/known-issues/",
+]
+
+[[provider]]
+id = "seaweedfs"
+name = "SeaweedFS"
+default_region = "us-east-1"
+addressing_style = "path"
+request_checksum_calculation = "when_required"
+response_checksum_validation = "when_required"
+notes = """
+Self-hosted, no fixed hostname: select it with provider="seaweedfs". \
+Any region is accepted unless the server sets one (-s3.region); then use that region. \
+Virtual-host requests need a wildcard DNS record and a proxy or domain name set up on the server, so path-style is used. \
+The docs turn default checksums off, because the checksum could otherwise be written into the stored file. \
+Release 3.85 added trailing checksums (STREAMING-UNSIGNED-PAYLOAD-TRAILER), so newer servers may not need this. \
+Lifecycle transition rules are not supported."""
+sources = [
+    "https://github.com/seaweedfs/seaweedfs/wiki/Amazon-S3-API",
+    "https://github.com/seaweedfs/seaweedfs/wiki/nodejs-with-Seaweed-S3",
+    "https://github.com/seaweedfs/seaweedfs/wiki/S3-Configuration",
+    "https://github.com/seaweedfs/seaweedfs/wiki/S3-Nginx-Proxy",
+    "https://github.com/seaweedfs/seaweedfs/releases/tag/3.85",
+]
+last_verified = 2026-12-25
+
+[provider.value_sources]
+default_region = [
+    "https://github.com/seaweedfs/seaweedfs/wiki/nodejs-with-Seaweed-S3",
+    "https://github.com/seaweedfs/seaweedfs/wiki/S3-Configuration",
+]
+addressing_style = ["https://github.com/seaweedfs/seaweedfs/wiki/nodejs-with-Seaweed-S3"]
+request_checksum_calculation = [
+    "https://github.com/seaweedfs/seaweedfs/wiki/nodejs-with-Seaweed-S3",
+]
+response_checksum_validation = [
+    "https://github.com/seaweedfs/seaweedfs/wiki/nodejs-with-Seaweed-S3",
+]
 
 [[provider]]
 id = "huggingface"
@@ -124,4 +413,12 @@ The namespace goes in the hostname (<namespace>.s3.hf.co, recommended) or the pa
 Headers for unsupported features are accepted but ignored. \
 If-Match / If-None-Match are honored on PutObject."""
 sources = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
-last_verified = 2026-12-10
+last_verified = 2026-12-25
+
+[provider.value_sources]
+endpoint_patterns = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+default_region = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+addressing_style = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+request_checksum_calculation = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+response_checksum_validation = ["https://huggingface.co/docs/hub/storage-buckets-s3"]
+unsupported = ["https://huggingface.co/docs/hub/storage-buckets-s3"]

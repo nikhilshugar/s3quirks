@@ -24,6 +24,8 @@ The rules:
 - **Official public docs only.** Every value needs the provider's own documentation page in
   `sources`. Blog posts, forum answers, other projects' tables and your own experiments are
   not sources (experiments are still useful as supporting evidence in the PR, see below).
+  List the pages behind each value in `[provider.value_sources]`; `s3quirks detect --sources`
+  prints them.
 - **If the docs don't say, leave the field out.** The generic fallback then applies. Write the
   open question in `notes` as `TODO: unverified - ...`.
 - **Never guess**, and never use anything from an employer, internal tool or support ticket.
@@ -36,7 +38,8 @@ Steps:
 1. Edit `providers.toml`. The schema and the allowed feature ids for `unsupported` are in
    [SPEC.md](SPEC.md).
 2. Regenerate the README table: `uv run python scripts/gen_provider_table.py`.
-3. Add the provider to the table-driven tests in `tests/test_detect.py`.
+3. Add every endpoint hostname in the provider's docs to the tables in
+   `tests/test_providers.py`, with the bucket-in-hostname form if there is one.
 4. If you have an account, run the probe against a test bucket:
 
    ```

@@ -78,8 +78,8 @@ def test_client_gets_every_setting():
     assert found["region_name"] == "nyc3"
     assert found["s3"]["addressing_style"] == "virtual"
     assert found["signature_version"] == "s3v4"
-    assert found["request_checksum_calculation"] == "when_required"
-    assert found["response_checksum_validation"] == "when_required"
+    assert found["request_checksum_calculation"] == "when_supported"
+    assert found["response_checksum_validation"] == "when_supported"
 
 
 def test_forced_provider_and_user_config():

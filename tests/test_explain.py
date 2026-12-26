@@ -100,7 +100,7 @@ def note_text(exc) -> str:
 
 def test_r1_upload_rejected_with_default_checksums():
     exc = client_error(boto3_client(B2), "put_object", "SignatureDoesNotMatch", PUT)
-    assert "rejects the checksum headers" in note_text(exc)
+    assert "may reject the checksum headers" in note_text(exc)
     assert 'request_checksum_calculation="when_required"' in note_text(exc)
 
 
@@ -268,7 +268,7 @@ def test_explain_returns_the_hint_without_prefix():
     s3 = boto3_client(B2)
     exc = client_error(s3, "put_object", "BadDigest", PUT)
     hint = s3quirks.explain(exc, s3)
-    assert hint.startswith("This provider likely rejects")
+    assert hint.startswith("This provider may reject")
     assert notes(exc) == ["s3quirks: " + line for line in hint.splitlines()]
 
 
@@ -370,7 +370,7 @@ def test_successful_calls_pass_through():
 
 def test_every_note_line_is_prefixed():
     exc = client_error(boto3_client(B2), "put_object", "SignatureDoesNotMatch", PUT)
-    assert len(notes(exc)) == 3
+    assert len(notes(exc)) == 4
     assert all(note.startswith("s3quirks: ") for note in notes(exc))
 
 
@@ -387,7 +387,7 @@ def test_install_twice_adds_one_set_of_notes():
     s3 = boto3_client(B2)
     s3quirks.install(s3)
     exc = client_error(s3, "put_object", "SignatureDoesNotMatch", PUT)
-    assert len(notes(exc)) == 3
+    assert len(notes(exc)) == 4
 
 
 def test_explain_errors_false_adds_no_notes():

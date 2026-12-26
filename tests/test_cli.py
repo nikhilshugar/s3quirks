@@ -86,6 +86,58 @@ def test_detect_forced_provider(capsys):
     assert data["settings"]["addressing_style"] == {"value": "path", "source": "provider profile"}
 
 
+def test_detect_sources(capsys):
+    code, out, _ = run(capsys, "detect", DO, "--sources")
+    assert code == 0
+    release_notes = "https://docs.digitalocean.com/release-notes/spaces/"
+    verified = load_profiles()["digitalocean-spaces"].last_verified.isoformat()
+    assert "  request_checksum_calculation = when_supported\n" in out
+    assert f"    {release_notes} (last verified {verified})\n" in out
+
+
+@pytest.mark.parametrize("provider", [p for p in load_profiles() if p != "aws"])
+def test_detect_sources_covers_every_profile_value(capsys, provider):
+    argv = ("detect", "https://storage.mycompany.com", "--provider", provider, "--sources")
+    profile = load_profiles()[provider]
+    values = json.loads(run(capsys, *argv, "--json")[1])["profile_values"]
+    assert set(values) == set(profile.value_sources)
+    out = run(capsys, *argv)[1]
+    for name, entry in values.items():
+        assert f"  {name} = " in out
+        assert entry["sources"]
+        assert entry["last_verified"] == profile.last_verified.isoformat()
+        for url in entry["sources"]:
+            assert f"    {url} (last verified {entry['last_verified']})" in out
+
+
+def test_detect_sources_without_a_profile(capsys, monkeypatch):
+    custom = "https://storage.example.net"
+    assert "Values from the profile: none" in run(capsys, "detect", custom, "--sources")[1]
+    data = json.loads(run(capsys, "detect", custom, "--sources", "--json")[1])
+    assert data["profile_values"] == {}
+    assert "profile_values" not in json.loads(run(capsys, "detect", custom, "--json")[1])
+    monkeypatch.setenv("S3QUIRKS_DISABLE", "1")
+    assert json.loads(run(capsys, "detect", B2, "--sources", "--json")[1])["profile_values"] == {}
+
+
+def test_detect_sources_aws(capsys):
+    code, out, _ = run(capsys, "detect", "https://s3.amazonaws.com", "--sources")
+    assert code == 0
+    assert "changes nothing for AWS endpoints" in out
+
+
+def test_detect_sources_prints_no_secrets(capsys, monkeypatch):
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", FAKE_KEY_ID)
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", FAKE_SECRET)
+    monkeypatch.setenv("AWS_SESSION_TOKEN", FAKE_TOKEN)
+    query = f"X-Amz-Credential={FAKE_KEY_ID}&X-Amz-Signature={FAKE_SIGNATURE}"
+    host = DO.removeprefix("https://")
+    for url in (f"{DO}/a.txt?{query}", f"https://{FAKE_KEY_ID}:{FAKE_SECRET}@{host}"):
+        for extra in ((), ("--json",)):
+            _, out, err = run(capsys, "detect", url, "--sources", *extra)
+            assert not any(secret in out + err for secret in FORBIDDEN_IN_OUTPUT)
+
+
 def test_detect_kill_switch(capsys, monkeypatch):
     monkeypatch.setenv("S3QUIRKS_DISABLE", "1")
     code, out, _ = run(capsys, "detect", B2)
@@ -136,7 +188,7 @@ def test_explain_r1_checksum_with_endpoint(capsys):
     )
     assert code == 0
     assert "Error: SignatureDoesNotMatch (PutObject)" in out
-    assert "s3quirks: This provider likely rejects the checksum headers" in out
+    assert "s3quirks: This provider may reject the checksum headers" in out
 
 
 def test_explain_r1_needs_the_endpoint(capsys):

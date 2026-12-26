@@ -9,7 +9,7 @@ A small Python library (plus a CLI) that:
 
 ### The problem it solves
 
-Each S3-compatible provider needs slightly different boto3 settings (addressing style, region, checksum behaviour). Since boto3/botocore 1.36, the SDK sends new checksum headers by default. Many non-AWS providers reject them, often with a misleading `SignatureDoesNotMatch`. Every project currently works this out alone: Litestream, Strapi and Hugging Face's docs each keep their own provider table. s3quirks packages that knowledge once, as data, with a source link for every setting.
+Each S3-compatible provider needs slightly different boto3 settings (addressing style, region, checksum behaviour). Since boto3/botocore 1.36, the SDK sends new checksum headers by default. Some non-AWS providers and older self-hosted versions reject them, often with a misleading `SignatureDoesNotMatch`; several have since fixed it, and `s3quirks probe` shows whether a provider still needs `when_required`. Every project currently works this out alone: Litestream, Strapi and Hugging Face's docs each keep their own provider table. s3quirks packages that knowledge once, as data, with a source link for every setting.
 
 ### Non-goals (v0.1)
 
@@ -57,9 +57,10 @@ When something fails, the normal traceback gets an extra note:
 
 ```
 botocore.exceptions.ClientError: An error occurred (SignatureDoesNotMatch) when calling the PutObject operation: ...
-s3quirks: This provider likely rejects the checksum headers boto3 >= 1.36 sends by default.
+s3quirks: This provider may reject the checksum headers boto3 >= 1.36 sends by default. Some providers and older self-hosted versions do; several have since fixed it.
 s3quirks: Fix: create the client with s3quirks.client(...), or pass
-          Config(request_checksum_calculation="when_required", response_checksum_validation="when_required").
+s3quirks: Config(request_checksum_calculation="when_required", response_checksum_validation="when_required").
+s3quirks: Check: s3quirks probe shows whether this provider still needs when_required.
 ```
 
 ## Tech choices
@@ -122,6 +123,9 @@ unsupported = ["object_lock"]                                # feature ids, see 
 notes = ""
 sources = ["https://docs.example.com/s3-compatibility"]      # official docs only
 last_verified = 2026-12-10
+
+[provider.value_sources]                                     # which of `sources` back each value
+endpoint_patterns = ["https://docs.example.com/s3-compatibility"]
 ```
 
 Feature ids allowed in `unsupported`: `object_lock`, `versioning`, `conditional_writes`, `checksum_headers`, `presigned_post`, `acl`, `lifecycle`, `cors`, `sse_c`, `multipart_copy`.
@@ -130,9 +134,13 @@ Feature ids allowed in `unsupported`: `object_lock`, `versioning`, `conditional_
 
 `aws`, `cloudflare-r2`, `backblaze-b2`, `digitalocean-spaces`, `minio`, `ceph-rgw`, `huggingface`.
 
+### v0.2 providers
+
+Matched by hostname: `hetzner`, `scaleway`, `ovhcloud`, `akamai-linode`, `storj`. Self-hosted, selected with `provider=` only: `garage`, `seaweedfs`.
+
 ### Rules for filling in profiles
 
-- Every value must come from the provider's official public docs. Put each URL in `sources`.
+- Every value must come from the provider's official public docs. Put each URL in `sources`, and list the ones that back each value in `value_sources`.
 - If the docs don't say, leave the field out. The generic fallback (below) then applies.
 - Never guess. Unclear points go in `notes` as `TODO: unverified - ...`.
 - `aws` is the baseline: it changes nothing from boto3's defaults.
@@ -203,7 +211,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 **S8 - GitHub Actions (F8; also harden the existing `ci.yml` then).** Pin every action to a full commit SHA (with the version in a comment), and every container image by digest. Set `permissions: contents: read` at workflow level by default. Give `id-token: write` only to the release job. Publish with PyPI trusted publishing from a protected `pypi` environment that needs the maintainer's manual approval. Use `pull_request`, never `pull_request_target`. No secrets in CI. Add `.github/dependabot.yml` for `github-actions` and `uv` (which keeps `uv.lock` up to date). Test: a check that parses the workflow files and fails on an unpinned `uses:` or container image, a missing top-level `permissions`, `pull_request_target`, `secrets.` references, or `id-token: write` outside the release job.
 
-**S9 - Say what changes (F8).** The README states plainly that s3quirks turns off the default integrity checksums (`when_required` instead of `when_supported`) for non-AWS endpoints, why (many providers reject them), and how to turn them back on (pass a `Config` with `when_supported`, or set `AWS_REQUEST_CHECKSUM_CALCULATION` / `AWS_RESPONSE_CHECKSUM_VALIDATION`). Test: the README contains this section.
+**S9 - Say what changes (F8).** The README states plainly that s3quirks turns off the default integrity checksums (`when_required` instead of `when_supported`) for non-AWS endpoints unless the provider's docs confirm they work, why (some providers and older self-hosted versions reject them, though several have since fixed it), that `s3quirks probe` shows whether a provider still needs `when_required`, and how to turn them back on (pass a `Config` with `when_supported`, or set `AWS_REQUEST_CHECKSUM_CALCULATION` / `AWS_RESPONSE_CHECKSUM_VALIDATION`). Test: the README contains this section.
 
 **S10 - Reporting vulnerabilities (F8).** `SECURITY.md` explains how to report a vulnerability privately (GitHub private vulnerability reporting), not through public issues.
 
@@ -243,7 +251,7 @@ Rules for v0.1:
 
 | Id | Trigger | Hint |
 |---|---|---|
-| R1 checksum | Non-AWS endpoint, effective request checksum mode is `when_supported`, error code in {`SignatureDoesNotMatch`, `InvalidArgument`, `BadDigest`, `XAmzContentSHA256Mismatch`, `NotImplemented`, `InvalidRequest`} on an upload, or a message mentioning checksum / `aws-chunked` | Provider likely rejects the default checksum headers. Show the `when_required` fix. |
+| R1 checksum | Non-AWS endpoint, effective request checksum mode is `when_supported`, error code in {`SignatureDoesNotMatch`, `InvalidArgument`, `BadDigest`, `XAmzContentSHA256Mismatch`, `NotImplemented`, `InvalidRequest`} on an upload, or a message mentioning checksum / `aws-chunked` | Provider may reject the default checksum headers. Show the `when_required` fix and mention `s3quirks probe`. |
 | R2 region | `AuthorizationHeaderMalformed`, `PermanentRedirect` or `IllegalLocationConstraintException` | Region mismatch. Show the region from the error body if present. |
 | R3 addressing | Connection/DNS error where the host starts with the bucket name | Virtual-host addressing failed. Try `addressing_style="path"`. |
 | R4 unsupported | `NotImplemented` or `MethodNotAllowed` on an operation that maps to a feature in the profile's `unsupported` list | "<Provider> doesn't support <feature>", plus the source link. |

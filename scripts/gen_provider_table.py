@@ -46,11 +46,11 @@ def _addressing(p: Profile) -> str:
 
 def _checksums(p: Profile) -> str:
     request, response = p.request_checksum_calculation, p.response_checksum_validation
-    if request is None and response is None:
-        return f"`when_required` {FALLBACK}"
+    fallback = f"`when_required` {FALLBACK}"
+    request, response = (f"`{value}`" if value else fallback for value in (request, response))
     if request == response:
-        return f"`{request}`"
-    return f"request `{request or 'when_required'}`, response `{response or 'when_required'}`"
+        return request
+    return f"request {request}, response {response}"
 
 
 def _region(p: Profile) -> str:

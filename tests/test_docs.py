@@ -44,6 +44,8 @@ def test_table_shows_fallbacks_and_profile_values():
     b2 = next(row for row in rows if "`backblaze-b2`" in row)
     assert "`path`" in hf and "`when_required` |" in hf and "(fallback)" not in hf
     assert "from hostname" in b2 and "`when_required` (fallback)" in b2
+    akamai = next(row for row in rows if "`akamai-linode`" in row)  # docs give only one of the two
+    assert "request `when_required`, response `when_required` (fallback)" in akamai
 
 
 def test_update_readme_needs_markers():
@@ -68,7 +70,7 @@ def test_check_mode_reports_a_stale_readme(monkeypatch, tmp_path, capsys):
 def test_readme_has_quickstart_and_precedence():
     assert 's3quirks.client(endpoint_url="https://' in README
     assert "## Before and after" in README
-    assert "s3quirks: This provider likely rejects the checksum headers" in README
+    assert "s3quirks: This provider may reject the checksum headers" in README
     how = section("How it decides")
     for word in ("region_name", "AWS_REGION", "profile", "fallback", "hostname"):
         assert word in how
@@ -79,6 +81,7 @@ def test_s9_readme_says_what_changes_about_checksums():
     assert "when_required" in checksums and "when_supported" in checksums
     assert "non-AWS" in checksums
     assert "reject" in checksums  # why
+    assert "s3quirks probe" in checksums  # how to check whether it is still needed
     # how to turn them back on
     assert "Config(request_checksum_calculation=" in checksums
     assert "AWS_REQUEST_CHECKSUM_CALCULATION" in checksums

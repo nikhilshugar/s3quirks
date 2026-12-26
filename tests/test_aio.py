@@ -111,8 +111,8 @@ def assert_spaces_settings(found: dict):
     assert found["region_name"] == "nyc3"
     assert found["s3"]["addressing_style"] == "virtual"
     assert found["signature_version"] == "s3v4"
-    assert found["request_checksum_calculation"] == "when_required"
-    assert found["response_checksum_validation"] == "when_required"
+    assert found["request_checksum_calculation"] == "when_supported"
+    assert found["response_checksum_validation"] == "when_supported"
 
 
 # --- s3fs ---
@@ -187,7 +187,7 @@ def test_user_aio_config_keeps_its_async_options():
     client_config = aio_client(lambda c: c.meta.config, endpoint_url=DO, config=config)
     assert client_config.connector_args["force_close"] is True
     assert client_config.read_timeout == 5
-    assert client_config.request_checksum_calculation == "when_required"
+    assert client_config.request_checksum_calculation == "when_supported"
 
 
 @pytest.mark.parametrize("user_config", [None, Config(read_timeout=5)])

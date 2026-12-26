@@ -50,8 +50,8 @@ def test_django_options_shape():
     # django-storages ignores its own options for these two when client_config is set.
     assert config.s3 == {"addressing_style": "virtual"}
     assert config.signature_version == "s3v4"
-    assert config.request_checksum_calculation == "when_required"
-    assert config.response_checksum_validation == "when_required"
+    assert config.request_checksum_calculation == "when_supported"
+    assert config.response_checksum_validation == "when_supported"
 
 
 def test_s3fs_options_shape():
@@ -62,8 +62,8 @@ def test_s3fs_options_shape():
         "config_kwargs": {
             "signature_version": "s3v4",
             "s3": {"addressing_style": "virtual"},
-            "request_checksum_calculation": "when_required",
-            "response_checksum_validation": "when_required",
+            "request_checksum_calculation": "when_supported",
+            "response_checksum_validation": "when_supported",
         },
     }
     assert json.loads(json.dumps(options)) == options  # plain data, safe to send to workers
@@ -107,7 +107,7 @@ def test_django_user_config_wins(monkeypatch):
     config = options["client_config"]
     assert config.signature_version == "s3"
     assert config.request_checksum_calculation == "when_supported"
-    assert config.response_checksum_validation == "when_required"
+    assert config.response_checksum_validation == "when_supported"
     assert config.s3 == {"addressing_style": "path"}
     assert config.proxies == {"https": "proxy.example.net:3128"}
 

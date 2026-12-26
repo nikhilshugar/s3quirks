@@ -15,7 +15,7 @@ from s3quirks import __version__, probe
 from s3quirks.detect import InputError, parse_endpoint, provider_ids
 from s3quirks.explain import NOTE_PREFIX, explain, parse_error
 from s3quirks.factory import CHECKSUM_SETTINGS, resolve
-from s3quirks.profiles import Profile, load_profiles
+from s3quirks.profiles import VALUE_FIELDS, Profile, load_profiles
 
 SETTING_NAMES = ("region", "addressing_style", *CHECKSUM_SETTINGS, "signature_version")
 
@@ -39,6 +39,11 @@ def build_parser() -> argparse.ArgumentParser:
     detect.add_argument("endpoint_url", help="e.g. https://s3.us-west-004.backblazeb2.com")
     detect.add_argument(
         "--provider", choices=providers, help="force a profile (for custom domains)"
+    )
+    detect.add_argument(
+        "--sources",
+        action="store_true",
+        help="show the docs page and last_verified date behind every value from the profile",
     )
     add_json_option(detect)
     detect.set_defaults(run=run_detect)
@@ -125,6 +130,8 @@ def run_detect(args) -> None:
             if name in settings.sources
         },
     }
+    if args.sources:
+        result["profile_values"] = profile_values(settings.profile)
     if args.json:
         print_json(result)
         return
@@ -150,10 +157,40 @@ def run_detect(args) -> None:
     if profile.notes:
         print("Notes:")
         print(textwrap.fill(profile.notes, width=88, initial_indent="  ", subsequent_indent="  "))
-    if profile.sources:
+    if args.sources:
+        print_profile_values(result["profile_values"])
+    elif profile.sources:
         print("Sources:")
         for url in profile.sources:
             print(f"  {url}")
+
+
+def profile_values(profile: Profile | None) -> dict:
+    """Every value the bundled profile sets, with its docs pages and last_verified date."""
+    if profile is None or profile.last_verified is None:  # nothing, or the generic fallback
+        return {}
+    values = {name: getattr(profile, name) for name in VALUE_FIELDS}
+    return {
+        name: {
+            "value": list(value) if isinstance(value, tuple) else value,
+            "sources": list(profile.value_sources.get(name, ())),
+            "last_verified": profile.last_verified.isoformat(),
+        }
+        for name, value in values.items()
+        if value
+    }
+
+
+def print_profile_values(values: dict) -> None:
+    if not values:
+        print("Values from the profile: none (the generic fallback has no docs to cite)")
+        return
+    print("Values from the profile:")
+    for name, entry in values.items():
+        value = entry["value"]
+        print(f"  {name} = {', '.join(value) if isinstance(value, list) else value}")
+        for url in entry["sources"]:
+            print(f"    {url} (last verified {entry['last_verified']})")
 
 
 # --- profiles ---

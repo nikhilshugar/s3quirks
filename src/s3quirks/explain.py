@@ -249,7 +249,7 @@ def _explain(exc: BaseException, context: Context) -> str | None:
 
 
 def _checksum_rule(exc: BaseException, context: Context) -> str | None:
-    """R1: the provider rejects the checksum headers boto3 >= 1.36 sends by default."""
+    """R1: the provider may reject the checksum headers boto3 >= 1.36 sends by default."""
     if not isinstance(exc, ClientError) or not context.is_other_provider:
         return None
     if context.request_checksum_calculation != "when_supported":
@@ -260,10 +260,12 @@ def _checksum_rule(exc: BaseException, context: Context) -> str | None:
     if not failed_upload and "checksum" not in text and "aws-chunked" not in text:
         return None
     return (
-        "This provider likely rejects the checksum headers boto3 >= 1.36 sends by default.\n"
+        "This provider may reject the checksum headers boto3 >= 1.36 sends by default. Some "
+        "providers and older self-hosted versions do; several have since fixed it.\n"
         "Fix: create the client with s3quirks.client(...), or pass\n"
         'Config(request_checksum_calculation="when_required", '
-        'response_checksum_validation="when_required").'
+        'response_checksum_validation="when_required").\n'
+        "Check: s3quirks probe shows whether this provider still needs when_required."
     )
 
 

@@ -3,7 +3,7 @@
 import datetime
 import re
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from importlib import resources
 from pathlib import Path
 
@@ -43,7 +43,10 @@ _STR_FIELDS = (
     "notes",
 )
 _LIST_FIELDS = ("endpoint_patterns", "unsupported", "sources")
-_KNOWN_KEYS = {"id", "name", "last_verified", *_STR_FIELDS, *_LIST_FIELDS}
+_KNOWN_KEYS = {"id", "name", "last_verified", "value_sources", *_STR_FIELDS, *_LIST_FIELDS}
+
+# Provider facts: every one of these that a profile sets can be traced in `value_sources`.
+VALUE_FIELDS = ("endpoint_patterns", *_OVERRIDE_FIELDS, "unsupported")
 
 
 class ProfileError(ValueError):
@@ -66,6 +69,8 @@ class Profile:
     unsupported: tuple[str, ...] = ()
     notes: str = ""
     sources: tuple[str, ...] = ()
+    # Field name -> the URLs in `sources` that back its value.
+    value_sources: dict[str, tuple[str, ...]] = field(default_factory=dict, hash=False)
     # Set by detect(), never by providers.toml: the region read from the endpoint hostname with
     # region_from_host. Kept apart from default_region because it has a higher precedence.
     host_region: str | None = None
@@ -165,6 +170,7 @@ def profile_from_dict(entry: dict) -> Profile:
     for url in sources:
         if not url.startswith("https://"):
             raise fail(f"source is not an https URL: {url!r}")
+    _check_value_sources(entry, fail)
 
     return Profile(
         id=pid,
@@ -179,12 +185,27 @@ def profile_from_dict(entry: dict) -> Profile:
         unsupported=tuple(entry.get("unsupported", [])),
         notes=entry.get("notes", ""),
         sources=tuple(sources),
+        value_sources={k: tuple(urls) for k, urls in entry.get("value_sources", {}).items()},
     )
 
 
 def _check_choice(entry: dict, key: str, allowed: tuple[str, ...], fail) -> None:
     if key in entry and entry[key] not in allowed:
         raise fail(f"{key!r} must be one of {list(allowed)}, got {entry[key]!r}")
+
+
+def _check_value_sources(entry: dict, fail) -> None:
+    value_sources = entry.get("value_sources", {})
+    if not isinstance(value_sources, dict):
+        raise fail("'value_sources' must be a table")
+    for key, urls in value_sources.items():
+        if key not in VALUE_FIELDS or key not in entry:
+            raise fail(f"'value_sources' names {key!r}, which is not a value in this profile")
+        if not isinstance(urls, list) or not urls:
+            raise fail(f"'value_sources' for {key!r} must be a non-empty list of URLs")
+        for url in urls:
+            if url not in entry.get("sources", []):
+                raise fail(f"'value_sources' for {key!r} is not in 'sources': {url!r}")
 
 
 def _compile(pattern: str, key: str, fail) -> re.Pattern:

@@ -13,6 +13,30 @@ All notable changes to this project are listed here. The format is based on
 - `s3quirks.s3fs_options()`: arguments for `s3fs.S3FileSystem`, also usable as pandas and Dask
   `storage_options`.
 - `s3quirks.config_for()` is now tested with aiobotocore's `create_client`.
+- Provider profiles matched by hostname: Hetzner Object Storage (`hetzner`), Scaleway Object
+  Storage (`scaleway`), OVHcloud Object Storage (`ovhcloud`), Akamai (Linode) Object Storage
+  (`akamai-linode`) and Storj (`storj`).
+- Provider profiles for self-hosted servers, selected with `provider=`: Garage (`garage`) and
+  SeaweedFS (`seaweedfs`).
+- `s3quirks detect --sources`: the docs page and `last_verified` date behind every value that
+  came from a profile. Profiles list these pages in a new `value_sources` table.
+
+### Changed
+
+- All existing profiles were checked again against the current official docs on 2026-12-25:
+  - DigitalOcean Spaces: `request_checksum_calculation` and `response_checksum_validation` are
+    now `when_supported`, because its release notes say it accepts the default checksums of
+    current AWS SDKs. boto3's integrity checksums therefore stay on for Spaces.
+  - DigitalOcean Spaces: `<bucket>.<region>.digitaloceanspaces.com` is detected, and region names
+    must look like `nyc3`, so CDN and static website hostnames don't match.
+  - Backblaze B2: `<bucket>.s3.<region>.backblazeb2.com` is detected.
+  - Backblaze B2: `presigned_post` is listed as unsupported.
+  - Cloudflare R2, Backblaze B2, MinIO and Ceph RGW: updated notes and sources. The MinIO notes
+    say that the community repository is archived and that the docs describe MinIO AIStor.
+  - Amazon S3 and Hugging Face Storage Buckets: no changes.
+- The checksum hint, README and SPEC.md no longer say that "many" providers reject boto3's default
+  checksums. Some providers and older self-hosted versions do, several have since fixed it, and
+  `s3quirks probe` shows whether a provider still needs `when_required`.
 
 ### Fixed
 

@@ -13,16 +13,24 @@ from s3quirks.profiles import (
     profile_from_dict,
 )
 
-V01_PROVIDERS = {
+PROVIDERS = {
     "aws",
     "cloudflare-r2",
     "backblaze-b2",
     "digitalocean-spaces",
+    "hetzner",
+    "scaleway",
+    "ovhcloud",
+    "akamai-linode",
+    "storj",
     "minio",
     "ceph-rgw",
+    "garage",
+    "seaweedfs",
     "huggingface",
 }
 
+DOCS = "https://docs.example.com/s3-compatibility"
 DROP = object()  # marker: remove this key from the entry
 
 
@@ -38,7 +46,8 @@ def valid_entry(**changes):
         "response_checksum_validation": "when_required",
         "unsupported": ["object_lock"],
         "notes": "",
-        "sources": ["https://docs.example.com/s3-compatibility"],
+        "sources": [DOCS],
+        "value_sources": {"default_region": [DOCS], "unsupported": [DOCS]},
         "last_verified": datetime.date(2026, 12, 10),
     }
     entry.update(changes)
@@ -61,7 +70,7 @@ def aws_entry(**changes):
 
 def test_bundled_profiles_load():
     profiles = load_profiles()
-    assert set(profiles) == V01_PROVIDERS
+    assert set(profiles) == PROVIDERS
     assert all(isinstance(p, Profile) for p in profiles.values())
 
 
@@ -126,6 +135,7 @@ def test_valid_entry_builds_profile():
     assert profile.endpoint_patterns == (r"^s3(\.[a-z0-9-]+)?\.example\.com$",)
     assert profile.unsupported == ("object_lock",)
     assert profile.last_verified == datetime.date(2026, 12, 10)
+    assert profile.value_sources == {"default_region": (DOCS,), "unsupported": (DOCS,)}
 
 
 def test_optional_fields_default_to_unset():
@@ -203,6 +213,13 @@ def test_load_profiles_from_path(tmp_path):
         ({"sources": []}, "at least one"),
         ({"sources": DROP}, "at least one"),
         ({"sources": ["http://docs.example.com"]}, "not an https URL"),
+        ({"value_sources": [DOCS]}, "'value_sources' must be a table"),
+        ({"value_sources": {"surprise": [DOCS]}}, "not a value in this profile"),
+        ({"value_sources": {"notes": [DOCS]}}, "not a value in this profile"),
+        ({"default_region": DROP}, "'default_region', which is not a value in this profile"),
+        ({"value_sources": {"default_region": DOCS}}, "non-empty list"),
+        ({"value_sources": {"default_region": []}}, "non-empty list"),
+        ({"value_sources": {"default_region": ["https://other.example.com"]}}, "not in 'sources'"),
     ],
 )
 def test_bad_entry_rejected(changes, message):
