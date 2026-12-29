@@ -52,12 +52,32 @@ Steps:
 5. Open a pull request with the docs links and the probe output pasted in. The probe's
    suggested profile block is a starting point: keep only the values the docs confirm.
 
-## Integration test
+## Journey tests
 
-`tests/test_probe_integration.py` runs the probe against a real S3-compatible server. It is
-skipped unless configured; its docstring shows how to start SeaweedFS in Docker and which
-environment variables to set. CI runs it on every push against a pinned SeaweedFS image, with
-random throwaway credentials.
+`tests/test_journey_*.py` do what a user does (upload, download, presigned URLs, Django, pandas,
+aiobotocore, `s3quirks probe`) against a real S3-compatible server. They are skipped unless one
+is configured. To run them, start SeaweedFS in Docker with any key and secret you make up:
+
+```
+docker run --rm -p 8333:8333 -e AWS_ACCESS_KEY_ID=<any-key> -e AWS_SECRET_ACCESS_KEY=<any-secret> -e S3_BUCKET=test-bucket chrislusf/seaweedfs
+```
+
+Then, in PowerShell (use `export` instead of `$env:` in bash):
+
+```
+$env:S3QUIRKS_IT_PROVIDER = "seaweedfs"
+$env:S3QUIRKS_IT_ENDPOINT = "http://localhost:8333"
+$env:S3QUIRKS_IT_BUCKET = "test-bucket"
+$env:S3QUIRKS_IT_ACCESS_KEY_ID = "<any-key>"
+$env:S3QUIRKS_IT_SECRET_ACCESS_KEY = "<any-secret>"
+uv run pytest tests/test_journey_boto3.py
+uv run --isolated --group django-storages pytest tests/test_journey_django.py
+uv run --isolated --no-dev --group aio pytest tests/test_journey_aio.py
+```
+
+CI runs them on every push against SeaweedFS and Garage, from the built wheel in a clean
+environment, with pinned images and random throwaway credentials. There, `S3QUIRKS_IT_REQUIRED=1`
+turns a missing server or library into a failure.
 
 ## Library tests
 

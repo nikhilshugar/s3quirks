@@ -85,18 +85,61 @@ def test_release_publishes_with_trusted_publishing_from_protected_env():
     assert "password" not in text  # no API token
 
 
-def test_ci_runs_the_integration_test_on_a_pinned_image():
+def ci_job(name: str) -> str:
+    """The text of one job in ci.yml."""
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
-    assert "chrislusf/seaweedfs:" in text
-    assert "pytest -m integration" in text
-    assert 'S3QUIRKS_IT_REQUIRED: "1"' in text  # a skip would hide a broken setup
+    _, found, rest = text.partition(f"\n  {name}:\n")
+    assert found, f"ci.yml has no job {name!r}"
+    return re.split(r"^  [a-z0-9-]+:$", rest, maxsplit=1, flags=re.M)[0]
+
+
+def test_ci_runs_every_journey_on_every_server():
+    job = ci_job("journeys")
+    assert "server: [seaweedfs, garage]" in job
+    for path in (ROOT / "tests").glob("test_journey_*.py"):
+        assert f"tests/{path.name} }}" in job
+    for group in ("django-storages", "django-storages-s3", "aio"):
+        assert f'--group {group}"' in job
+    assert "uv build --wheel" in job and "dist/*.whl" in job  # from the wheel, not the source
+    assert 'S3QUIRKS_IT_REQUIRED: "1"' in job  # a skip would hide a broken setup
+    assert "if: failure()\n        run: docker logs server" in job
+    assert "sleep" not in job
+
+
+def test_ci_starts_only_pinned_images():
+    text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
+    images = re.findall(r"(?:chrislusf/seaweedfs|dxflrs/garage):\S*", text)
+    assert len(images) == 2
+    assert all(_PINNED_IMAGE_RE.search(image) for image in images)
+    # docker run takes the image from those variables, never from a name of its own.
+    runs = re.findall(r"docker run (?:.*\\\n)*.*", text)
+    assert len(runs) == 2
+    assert all(re.search(r'^ +"\$[A-Z]+_IMAGE"', run, re.M) for run in runs)
+
+
+def test_ci_covers_every_python_version_and_system():
+    job = ci_job("test")
+    metadata = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    versions = re.findall(r'"Programming Language :: Python :: (3\.\d+)"', metadata)
+    assert versions[-1] == "3.15"
+    assert "python-version: [" + ", ".join(f'"{v}"' for v in versions) + "]" in job
+    assert "os: [ubuntu-latest, windows-latest, macos-latest]" in job
+
+
+def test_ci_tests_the_oldest_and_newest_boto3():
+    job = ci_job("boto3-versions")
+    metadata = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    assert '"boto3>=1.36"' in metadata and '"s3transfer>=0.11.2"' in metadata
+    assert '"boto3==1.36.0 botocore==1.36.0 s3transfer==0.11.2"' in job
+    assert '"boto3 botocore s3transfer"' in job
+    assert "--locked" not in job
 
 
 def test_ci_runs_every_library_group():
     text = (WORKFLOWS / "ci.yml").read_text(encoding="utf-8")
     for group in ("django-storages", "django-storages-s3", "aio"):
-        assert f'--group {group}"' in text
-    # Both the libraries and the integration job: a skip would hide a missing package.
+        assert f'--group {group}"' in ci_job("libraries")
+    # Both the libraries and the journeys job: a skip would hide a missing package.
     assert text.count('S3QUIRKS_IT_REQUIRED: "1"') == 2
 
 

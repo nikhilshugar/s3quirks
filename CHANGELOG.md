@@ -21,6 +21,11 @@ All notable changes to this project are listed here. The format is based on
 - `s3quirks detect --sources`: the docs page and `last_verified` date behind every value that
   came from a profile. Profiles list these pages in a new `value_sources` table.
 
+- Python 3.15 is supported.
+- End-to-end tests in CI, from the built wheel against real SeaweedFS and Garage servers: boto3,
+  django-storages, django-storages-s3, pandas with s3fs, aiobotocore and `s3quirks probe`. The unit
+  tests also run on macOS, and with the oldest supported and the newest boto3.
+
 ### Changed
 
 - All existing profiles were checked again against the current official docs on 2026-12-25:
@@ -43,6 +48,11 @@ All notable changes to this project are listed here. The format is based on
 - `upload_file()` and `upload_fileobj()` no longer send checksum headers with `when_required` when
   an old s3transfer is installed. boto3 1.36 allows s3transfer 0.11.0 and 0.11.1, which ignore the
   setting, so s3quirks now requires s3transfer 0.11.2 or later (boto3 already installs s3transfer).
+- AWS endpoints in the European Sovereign Cloud and in one isolated partition, and some dualstack
+  hostnames, are left unchanged with every supported botocore version. Older versions, such as
+  1.36.0, don't know these domains, so s3quirks treated them as another provider.
+- `s3quirks probe --multipart` no longer fails on servers that need the checksum algorithm when an
+  upload starts, such as Garage. boto3's own uploads always worked there.
 - The checksum hint also covers `MissingContentLength`, which Akamai's docs list as an error caused
   by the default checksums.
 - `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options

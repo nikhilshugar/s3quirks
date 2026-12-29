@@ -261,7 +261,7 @@ uv run ruff format --check .
 uv run pytest
 ```
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for adding providers and the integration test.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for adding providers and the journey tests.
 
 ## License
 

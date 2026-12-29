@@ -368,11 +368,16 @@ class _Probe:
         client, mode = (
             (self.defaults, "when_supported") if default_ok else (self.safe, "when_required")
         )
+        # boto3's upload_file() names the algorithm when it starts an upload with checksums. Some
+        # servers (Garage) refuse the part checksums at the end without it.
+        algorithm = {"ChecksumAlgorithm": "CRC32"} if default_ok else {}
         key = self.prefix + "multipart.bin"
         upload_id = None
         completed = False
         try:
-            upload_id = client.create_multipart_upload(Bucket=self.bucket, Key=key)["UploadId"]
+            upload_id = client.create_multipart_upload(Bucket=self.bucket, Key=key, **algorithm)[
+                "UploadId"
+            ]
             parts = []
             for number, data in ((1, b"\0" * PART_SIZE), (2, b"\0")):
                 response = client.upload_part(

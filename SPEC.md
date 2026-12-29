@@ -65,7 +65,7 @@ s3quirks: Check: s3quirks probe shows whether this provider still needs when_req
 
 ## Tech choices
 
-- Python 3.11+ (needs `tomllib` and `BaseException.add_note`). CI matrix: 3.11, 3.12, 3.13, 3.14.
+- Python 3.11+ (needs `tomllib` and `BaseException.add_note`). CI matrix: 3.11, 3.12, 3.13, 3.14, 3.15.
 - Runtime dependencies: `boto3`, and `s3transfer>=0.11.2`, which boto3 already installs. Nothing else. The minimum is there because boto3 1.36 allows older `s3transfer` versions, whose `upload_file()` and `upload_fileobj()` ignore `request_checksum_calculation="when_required"`.
 - Dev tools: uv, pytest, ruff, botocore `Stubber` for unit tests.
 - Build backend: hatchling, `src/` layout.
@@ -160,7 +160,7 @@ Find the official S3 compatibility page for every other provider.
 
 ### AWS endpoints
 
-If `endpoint_url` is `None`, or the host is an AWS domain or a subdomain of one (including dualstack and FIPS hosts), change nothing. The AWS domains are every partition's `dnsSuffix` and `dualStackDnsSuffix` in botocore's own partition data (`botocore/data/partitions.json`): `amazonaws.com`, `amazonaws.com.cn`, `amazonaws.eu` (AWS European Sovereign Cloud), the isolated partitions (`c2s.ic.gov`, `sc2s.sgov.gov`, `cloud.adc-e.uk`, `csp.hci.ic.gov`), `api.aws` and so on. `amazonaws.com` and `amazonaws.com.cn`, and the `aws` profile's patterns, stay as a fallback if that data can't be read. Never weaken AWS's integrity defaults. See Security rule S2.
+If `endpoint_url` is `None`, or the host is an AWS domain or a subdomain of one (including dualstack and FIPS hosts), change nothing. The AWS domains are every partition's `dnsSuffix` and `dualStackDnsSuffix` in botocore's own partition data (`botocore/data/partitions.json`): `amazonaws.com`, `amazonaws.com.cn`, `amazonaws.eu` (AWS European Sovereign Cloud), the isolated partitions (`c2s.ic.gov`, `sc2s.sgov.gov`, `cloud.adc-e.uk`, `csp.hci.ic.gov`), `api.aws` and so on. The domains known today are also listed in `aws.py`, because older botocore versions don't know all of them (1.36.0 has no European Sovereign Cloud); that list and the `aws` profile's patterns also apply if the data can't be read. Never weaken AWS's integrity defaults. See Security rule S2.
 
 ### Generic fallback (unknown, non-AWS endpoint)
 
@@ -197,7 +197,7 @@ Each rule names the feature(s) that enforce it. A feature is not done until the 
 
 **S1 - Hostname parsing (F3).** Parse `endpoint_url` with `urllib.parse` and use `.hostname`, never string slicing. Lowercase it and strip one trailing dot. Reject hostnames over 253 characters. Match every pattern against the whole hostname (`re.fullmatch`), never a substring. Reject URLs with userinfo (see S3). Tests: userinfo tricks (`https://s3.amazonaws.com@evil.com` is rejected, never treated as AWS), look-alikes (`s3.amazonaws.com.evil.com`, `evilamazonaws.com`), uppercase hosts, trailing dots, and a 254-character hostname.
 
-**S2 - Never change AWS (F2, F3, F4).** Never change anything for AWS endpoints in any partition, including `amazonaws.com.cn`, the European Sovereign Cloud, the isolated partitions, dualstack and FIPS hosts. One list of AWS domains, built from botocore's partition data plus the fallback (see "AWS endpoints"), is used both for detection and for validation. F2: profile validation rejects any non-`aws` profile whose pattern matches a known AWS hostname (the documented samples plus the regional, dualstack, FIPS and virtual-host S3 hostnames of every region of every partition), and an `aws` profile that sets any override. F3/F4: tests that standard, dualstack, FIPS and China S3 hosts, and the regional and dualstack S3 hostname of every region of every partition in botocore's data, detect as `aws` and get no changes.
+**S2 - Never change AWS (F2, F3, F4).** Never change anything for AWS endpoints in any partition, including `amazonaws.com.cn`, the European Sovereign Cloud, the isolated partitions, dualstack and FIPS hosts. One list of AWS domains, built from botocore's partition data plus the known domains (see "AWS endpoints"), is used both for detection and for validation. F2: profile validation rejects any non-`aws` profile whose pattern matches a known AWS hostname (the documented samples plus the regional, dualstack, FIPS and virtual-host S3 hostnames of every region of every partition), and an `aws` profile that sets any override. F3/F4: tests that standard, dualstack, FIPS and China S3 hosts, and the regional and dualstack S3 hostname of every region of every partition in botocore's data, detect as `aws` and get no changes.
 
 **S3 - No secrets in output (F5, F6, F7).** Error notes, CLI output and probe output never contain access keys, secret keys, session tokens, signatures or full presigned URLs. Never log request headers. Endpoint URLs that contain a username or password (any `@`) are rejected everywhere an endpoint is accepted (`client`, `config_for`, `detect`, `explain`, `probe` and the CLI), with an error that doesn't echo the URL or any part of it; the kill switch (S7) is the only exception, because then s3quirks does nothing at all. The CLI prints only its own error messages; for any other exception (botocore's `Invalid endpoint: <URL>`, for example) it prints a short description without the message. Tests: use fake credentials defined in the test and assert that none of them, and no `X-Amz-Signature` / `X-Amz-Credential` / `X-Amz-Security-Token` value, appears in any note or output; userinfo URLs are rejected by every entry point without echo; a botocore error message never reaches CLI output.
 
@@ -379,15 +379,16 @@ s3 =
 ### F14 - End-to-end testing and release checks
 
 1. **Unit tests:** existing suite plus everything above.
-2. **Compatibility matrix:** Python 3.11-3.15 on Ubuntu, Windows and macOS. Extra jobs pinned to the oldest supported `boto3`/`botocore` (1.36.0) and to the latest.
-3. **Real servers in CI** (Docker, pinned by digest, random credentials created at runtime): SeaweedFS (existing) and Garage. Confirm Garage publishes an official, maintained image before using it. Optional: MinIO built from source at a pinned commit with `go install`; never use third-party MinIO images.
+2. **Compatibility matrix:** Python 3.11-3.15 on Ubuntu, Windows and macOS. Extra jobs with the oldest supported versions (`boto3` and `botocore` 1.36.0, `s3transfer` 0.11.2) and with the latest ones on PyPI, not the locked ones.
+3. **Real servers in CI** (Docker, pinned by digest, random credentials created at runtime): SeaweedFS (`chrislusf/seaweedfs`) and Garage (`dxflrs/garage`, the image named in Garage's own docs). The jobs wait until the server answers requests for the test bucket, and print its logs on failure. MinIO is left out: there is no maintained official image, and third-party ones are never used.
 4. **User journeys**, against each real server, from the built wheel installed in a clean venv:
    - quickstart: upload, download, presigned GET
    - Django upload and read through django-storages
    - pandas `to_csv` / `read_csv` round trip through s3fs
    - aiobotocore upload and download
-   - AWS CLI copy using only the `aws-profile` output
-   - `s3quirks probe --multipart` passes and leaves nothing behind
+   - `s3quirks probe --multipart` passes and leaves nothing behind (a server whose profile lists `conditional_writes` as unsupported may fail only that check)
+   - AWS CLI copy using only the `aws-profile` output: not included yet, because it needs F10. Add it to the `journeys` job when F10 is built.
+   - A missing server or library fails the journey in CI instead of skipping it.
    - Integration packages are test-only dependencies.
 5. **Security regression:** for every new entry point, userinfo URLs are rejected without echoing; S3 hosts in every AWS partition are left unchanged; no credentials in any output (S11).
 6. **Packaging:** build, check that the metadata and README render on PyPI (`twine check` or equivalent), install the wheel in a clean venv, run `s3quirks --version`.

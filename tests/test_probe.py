@@ -418,6 +418,16 @@ def test_multipart_off_by_default(fake, session):
     assert not any("uploadId" in r.query or "uploads" in r.query for r in fake.requests)
 
 
+@pytest.mark.parametrize(("rejects", "algorithm"), [(False, "CRC32"), (True, None)])
+def test_multipart_names_its_checksum_algorithm_at_the_start(fake, session, rejects, algorithm):
+    # Garage refuses the part checksums at the end if the start didn't name the algorithm.
+    fake.reject_checksums = rejects
+    report = run(session, multipart=True)
+    assert report.check(7).status == "pass"
+    (create,) = [r for r in fake.requests if "uploads" in r.query]
+    assert create.headers.get("x-amz-checksum-algorithm") == algorithm
+
+
 def test_versioned_bucket_deletes_every_version(fake, session):
     fake.versioned = True
     fake.if_none_match = "ignore"

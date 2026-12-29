@@ -1,4 +1,7 @@
+import secrets
+
 import boto3
+import live
 import pytest
 
 AWS_ENV = (
@@ -27,3 +30,26 @@ def aws_config_file(monkeypatch, tmp_path):
     monkeypatch.setenv("AWS_EC2_METADATA_DISABLED", "true")
     monkeypatch.setattr(boto3, "DEFAULT_SESSION", None)
     return config_file
+
+
+@pytest.fixture(scope="session")
+def ready_server():
+    live.wait_until_ready()
+
+
+@pytest.fixture
+def server(ready_server, aws_config_file, monkeypatch):
+    """The live server for a journey test, with its credentials in the usual AWS env vars."""
+    monkeypatch.setenv("AWS_ACCESS_KEY_ID", live.VALUES["ACCESS_KEY_ID"])
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", live.VALUES["SECRET_ACCESS_KEY"])
+    prefix = f"journey-{secrets.token_hex(6)}/"
+    yield live.Server(
+        provider=live.VALUES["PROVIDER"],
+        endpoint=live.VALUES["ENDPOINT"],
+        bucket=live.VALUES["BUCKET"],
+        region=live.region(),
+        prefix=prefix,
+    )
+    s3 = live.connect()
+    for key in live.keys_under(prefix):
+        s3.delete_object(Bucket=live.VALUES["BUCKET"], Key=key)

@@ -88,7 +88,7 @@ def test_every_aws_host_detects_as_aws(host):
 @pytest.mark.parametrize("partition", PARTITIONS, ids=lambda p: p["id"])
 def test_every_partition_s3_host_detects_as_aws(partition):
     hosts = partition_s3_hosts(partition)
-    assert hosts
+    assert hosts or not partition["regions"]  # botocore 1.36.0 lists no regions for aws-iso-f
     for host in hosts:
         assert detect(f"https://{host}").id == "aws", host
 
@@ -123,13 +123,22 @@ def test_fallback_patterns_without_any_domains(monkeypatch):
     assert detect("https://s3.cn-north-1.amazonaws.com.cn").id == "aws"
 
 
-def test_fallback_domains_when_partition_data_is_missing(monkeypatch):
+def test_known_domains_cover_every_partition():
+    # Users with an older botocore depend on this list: add the domains of a new partition to it.
+    for partition in PARTITIONS:
+        outputs = partition["outputs"]
+        assert outputs["dnsSuffix"] in aws.KNOWN_DOMAINS
+        assert outputs["dualStackDnsSuffix"] in aws.KNOWN_DOMAINS
+
+
+def test_known_domains_when_partition_data_is_missing(monkeypatch):
     monkeypatch.setattr(aws.botocore.loaders.Loader, "load_data", _raise_missing)
     aws.partitions.cache_clear()
     aws.aws_domains.cache_clear()
     try:
-        assert aws.aws_domains() == aws.FALLBACK_DOMAINS
-        assert aws.is_aws_host("s3.us-east-1.amazonaws.com")
+        assert aws.aws_domains() == aws.KNOWN_DOMAINS
+        for partition in PARTITIONS:
+            assert all(aws.is_aws_host(host) for host in partition_s3_hosts(partition))
     finally:
         aws.partitions.cache_clear()
         aws.aws_domains.cache_clear()

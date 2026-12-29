@@ -10,8 +10,6 @@ With S3QUIRKS_IT_REQUIRED=1 (set in CI), a missing package fails instead of skip
 
 import asyncio
 import os
-import sys
-import types
 
 import pytest
 from botocore.config import Config
@@ -22,7 +20,7 @@ import s3quirks
 if os.environ.get("S3QUIRKS_IT_REQUIRED") != "1":
     pytest.importorskip("aiobotocore", reason="needs the aio dependency group")
 
-import fsspec
+import pandas as pd
 import s3fs
 from aiobotocore.awsrequest import AioAWSResponse
 from aiobotocore.config import AioConfig
@@ -156,16 +154,9 @@ def test_s3fs_default_checksum_headers_on_upload(sent, options, sends_checksum):
     assert ("x-amz-checksum" in headers or "x-amz-trailer" in headers) == sends_checksum
 
 
-def test_readme_pandas_example(monkeypatch, sent):
-    # pandas isn't a test dependency. This does what it does with an s3:// path: pass
-    # storage_options to fsspec, which gives them to s3fs.
-    def read_csv(path, storage_options):
-        with fsspec.open(path, "rb", **storage_options) as file:
-            return file.read()
-
-    monkeypatch.setitem(sys.modules, "pandas", types.SimpleNamespace(read_csv=read_csv))
+def test_readme_pandas_example(sent):
     example = run_example("Use with pandas")
-    assert example["df"] == CSV
+    pd.testing.assert_frame_equal(example["df"], pd.DataFrame({"a": [1], "b": [2]}))
     assert client_settings(example["fs"].s3)["region_name"] == "us-west-004"
     assert "GET" in {request.method for request in sent}
     assert {request.url for request in sent} == {f"{B2}/my-bucket/data.csv"}
