@@ -1,11 +1,13 @@
 import datetime
 import importlib
+import io
 import warnings
 
 import boto3
 import botocore.session
 import pytest
 from aws_partitions import PARTITIONS, partition_s3_hosts
+from botocore.awsrequest import AWSResponse
 from botocore.config import Config
 
 import s3quirks
@@ -150,6 +152,54 @@ def test_checksum_user_config_beats_env(monkeypatch, name):
     s3 = s3quirks.client(HF, config=Config(**{name: "when_supported"}))
     assert getattr(s3.meta.config, name) == "when_supported"
     assert resolve(HF, config=Config(**{name: "x"})).sources[name] == FROM_CONFIG
+
+
+UPLOADS = {
+    "put_object": lambda s3, path: s3.put_object(Bucket="b", Key="k", Body=path.read_bytes()),
+    "upload_file": lambda s3, path: s3.upload_file(str(path), "b", "k"),
+    "upload_fileobj": lambda s3, path: s3.upload_fileobj(io.BytesIO(path.read_bytes()), "b", "k"),
+}
+
+
+def upload_headers(s3, upload, tmp_path) -> set[str]:
+    """The lowercase header names of the PUT that `upload` makes. Nothing is sent."""
+    requests = []
+
+    def respond(request, **_):
+        requests.append(request)
+        response = AWSResponse(request.url, 200, {}, io.BytesIO())
+        response._content = b""  # already read
+        return response
+
+    s3.meta.events.register("before-send.s3", respond)
+    path = tmp_path / "hello.txt"
+    path.write_bytes(b"hi")
+    UPLOADS[upload](s3, path)
+    (put,) = requests
+    return {name.lower() for name in put.headers}
+
+
+@pytest.mark.parametrize("upload", UPLOADS)
+@pytest.mark.parametrize("url", [B2, CUSTOM, "http://localhost:9000"])
+def test_uploads_send_no_checksum_headers(url, upload, tmp_path):
+    # s3transfer before 0.11.2 ignores "when_required" in upload_file() and upload_fileobj().
+    s3 = s3quirks.client(url, aws_access_key_id="AKIAS3QUIRKSFAKE0001", aws_secret_access_key="x")
+    headers = upload_headers(s3, upload, tmp_path)
+    assert "x-amz-trailer" not in headers
+    assert not [name for name in headers if "checksum" in name]
+
+
+@pytest.mark.parametrize("upload", UPLOADS)
+def test_plain_boto3_uploads_do_send_a_trailer(upload, tmp_path):
+    # So the test above can't pass just because it looks for the wrong header.
+    s3 = boto3.client(
+        "s3",
+        endpoint_url=B2,
+        region_name="us-east-1",
+        aws_access_key_id="AKIAS3QUIRKSFAKE0001",
+        aws_secret_access_key="x",
+    )
+    assert "x-amz-trailer" in upload_headers(s3, upload, tmp_path)
 
 
 # --- addressing: user Config > profile > fallback ---

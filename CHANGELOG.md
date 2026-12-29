@@ -40,6 +40,11 @@ All notable changes to this project are listed here. The format is based on
 
 ### Fixed
 
+- `upload_file()` and `upload_fileobj()` no longer send checksum headers with `when_required` when
+  an old s3transfer is installed. boto3 1.36 allows s3transfer 0.11.0 and 0.11.1, which ignore the
+  setting, so s3quirks now requires s3transfer 0.11.2 or later (boto3 already installs s3transfer).
+- The checksum hint also covers `MissingContentLength`, which Akamai's docs list as an error caused
+  by the default checksums.
 - `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options
   (such as `connector_args`). Before, it raised `TypeError`.
 

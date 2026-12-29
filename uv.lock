@@ -3,16 +3,16 @@ revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
@@ -259,8 +259,8 @@ version = "1.43.117"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
 ]
@@ -280,12 +280,12 @@ version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
@@ -306,8 +306,8 @@ version = "1.43.117"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
 ]
@@ -327,12 +327,12 @@ version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
@@ -950,6 +950,7 @@ source = { editable = "." }
 dependencies = [
     { name = "boto3", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "boto3", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-8-s3quirks-aio' or extra == 'group-8-s3quirks-dev' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
+    { name = "s3transfer" },
 ]
 
 [package.dev-dependencies]
@@ -970,7 +971,10 @@ django-storages-s3 = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "boto3", specifier = ">=1.36" }]
+requires-dist = [
+    { name = "boto3", specifier = ">=1.36" },
+    { name = "s3transfer", specifier = ">=0.11.2" },
+]
 
 [package.metadata.requires-dev]
 aio = [

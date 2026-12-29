@@ -79,8 +79,8 @@ uv run --isolated --no-dev --group aio pytest tests/test_aio.py
 
 ## Code
 
-- Small readable modules, no frameworks. Runtime dependency is `boto3` only: ask in an issue
-  before adding any dependency.
+- Small readable modules, no frameworks. The runtime dependencies are `boto3` and the
+  `s3transfer` that boto3 already installs: ask in an issue before adding any dependency.
 - Use `pathlib` and nothing shell-specific, so everything works on Windows.
 - Never put credentials in code, tests or fixtures.
 - Never change behaviour for real AWS endpoints.

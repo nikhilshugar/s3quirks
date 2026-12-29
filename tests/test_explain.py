@@ -14,6 +14,7 @@ explain_module = importlib.import_module("s3quirks.explain")
 B2 = "https://s3.us-west-004.backblazeb2.com"
 R2 = "https://abc123.r2.cloudflarestorage.com"
 DO = "https://nyc3.digitaloceanspaces.com"
+AKAMAI = "https://us-ord-1.linodeobjects.com"
 CUSTOM = "https://storage.example.net"
 AWS = "https://s3.us-east-1.amazonaws.com"
 
@@ -109,6 +110,28 @@ def test_r1_every_code_on_upload(code):
     s3 = quirks_client(CUSTOM, config=CHECKSUMS_ON)
     exc = client_error(s3, "put_object", code, PUT)
     assert "checksum headers" in note_text(exc)
+
+
+@pytest.mark.parametrize("method", ["put_object", "upload_part"])
+def test_r1_missing_content_length_on_akamai(method):
+    # Akamai's docs name these two operations and this code. A plain client: checksums are on.
+    params = PUT if method == "put_object" else {**PUT, "PartNumber": 1, "UploadId": "u"}
+    exc = client_error(boto3_client(AKAMAI), method, "MissingContentLength", params, status=411)
+    assert "checksum headers" in note_text(exc)
+
+
+@pytest.mark.parametrize(
+    ("s3", "method", "params"),
+    [
+        (lambda: quirks_client(AKAMAI), "put_object", PUT),  # already when_required
+        (lambda: boto3_client(AWS), "put_object", PUT),
+        (lambda: boto3_client(AKAMAI), "get_object", GET),
+    ],
+    ids=["when_required", "aws", "not an upload"],
+)
+def test_r1_missing_content_length_negative(s3, method, params):
+    exc = client_error(s3(), method, "MissingContentLength", params, status=411)
+    assert notes(exc) == []
 
 
 def test_r1_message_mentions_aws_chunked_on_any_operation():

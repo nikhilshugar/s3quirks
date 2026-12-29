@@ -7,7 +7,12 @@ license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Nikhil Shreeshail Hugar" }]
 requires-python = ">=3.11"
-dependencies = ["boto3>=1.36"]
+dependencies = [
+    "boto3>=1.36",
+    # boto3 installs s3transfer itself, but boto3 1.36 allows versions before 0.11.2. Those send
+    # checksums from upload_file() and upload_fileobj() even with "when_required".
+    "s3transfer>=0.11.2",
+]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",

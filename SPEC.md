@@ -28,7 +28,7 @@ Each S3-compatible provider needs slightly different boto3 settings (addressing 
 
 ### Non-goals (v0.2)
 
-- No new runtime dependencies (`boto3` only). Integrations return plain dicts or import optional packages lazily.
+- No new runtime dependencies (`boto3`, plus a minimum version for the `s3transfer` it already installs). Integrations return plain dicts or import optional packages lazily.
 - No breaking changes to the 0.1 API.
 - Never write to `~/.aws` or any user file. Commands print; the user decides what to save.
 - No secrets in CI.
@@ -66,7 +66,7 @@ s3quirks: Check: s3quirks probe shows whether this provider still needs when_req
 ## Tech choices
 
 - Python 3.11+ (needs `tomllib` and `BaseException.add_note`). CI matrix: 3.11, 3.12, 3.13, 3.14.
-- Runtime dependency: `boto3` only. Nothing else.
+- Runtime dependencies: `boto3`, and `s3transfer>=0.11.2`, which boto3 already installs. Nothing else. The minimum is there because boto3 1.36 allows older `s3transfer` versions, whose `upload_file()` and `upload_fileobj()` ignore `request_checksum_calculation="when_required"`.
 - Dev tools: uv, pytest, ruff, botocore `Stubber` for unit tests.
 - Build backend: hatchling, `src/` layout.
 - CLI: `argparse` (no click or typer).
@@ -251,7 +251,7 @@ Rules for v0.1:
 
 | Id | Trigger | Hint |
 |---|---|---|
-| R1 checksum | Non-AWS endpoint, effective request checksum mode is `when_supported`, error code in {`SignatureDoesNotMatch`, `InvalidArgument`, `BadDigest`, `XAmzContentSHA256Mismatch`, `NotImplemented`, `InvalidRequest`} on an upload, or a message mentioning checksum / `aws-chunked` | Provider may reject the default checksum headers. Show the `when_required` fix and mention `s3quirks probe`. |
+| R1 checksum | Non-AWS endpoint, effective request checksum mode is `when_supported`, error code in {`SignatureDoesNotMatch`, `InvalidArgument`, `BadDigest`, `XAmzContentSHA256Mismatch`, `NotImplemented`, `InvalidRequest`, `MissingContentLength`} on an upload, or a message mentioning checksum / `aws-chunked` | Provider may reject the default checksum headers. Show the `when_required` fix and mention `s3quirks probe`. |
 | R2 region | `AuthorizationHeaderMalformed`, `PermanentRedirect` or `IllegalLocationConstraintException` | Region mismatch. Show the region from the error body if present. |
 | R3 addressing | Connection/DNS error where the host starts with the bucket name | Virtual-host addressing failed. Try `addressing_style="path"`. |
 | R4 unsupported | `NotImplemented` or `MethodNotAllowed` on an operation that maps to a feature in the profile's `unsupported` list | "<Provider> doesn't support <feature>", plus the source link. |

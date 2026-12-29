@@ -19,6 +19,7 @@ CONNECTION_ERRORS = (BotoConnectionError, ConnectionClosedError)
 EXPLAINED_ERRORS = (ClientError, *CONNECTION_ERRORS)
 
 # R1: errors that providers return when they reject boto3's default checksum headers.
+# MissingContentLength is in Akamai's docs (see its profile in providers.toml).
 CHECKSUM_ERROR_CODES = {
     "SignatureDoesNotMatch",
     "InvalidArgument",
@@ -26,6 +27,7 @@ CHECKSUM_ERROR_CODES = {
     "XAmzContentSHA256Mismatch",
     "NotImplemented",
     "InvalidRequest",
+    "MissingContentLength",
 }
 UPLOAD_OPERATIONS = {"PutObject", "UploadPart", "CreateMultipartUpload", "CompleteMultipartUpload"}
 
