@@ -176,7 +176,7 @@ client, which follows the checksum settings only from AWS CLI 2.36.43.
 
 ## Status
 
-This is an early 0.1 release. For providers whose docs don't say how they handle checksums,
+This is an early 0.2 release. For providers whose docs don't say how they handle checksums,
 s3quirks uses the safe fallback (`when_required`, see [Checksums](#checksums-what-s3quirks-turns-off-and-how-to-turn-it-back-on)),
 and `s3quirks probe` shows whether a provider still needs it. Contributions are welcome: see
 [CONTRIBUTING.md](CONTRIBUTING.md).

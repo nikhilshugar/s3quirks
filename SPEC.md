@@ -23,7 +23,7 @@ Each S3-compatible provider needs slightly different boto3 settings (addressing 
 - Work where people actually configure S3 in Python: Django, pandas/Dask/fsspec, async code.
 - Reach beyond Python: export settings for the AWS CLI and other SDKs through `~/.aws/config`.
 - Keep provider data verified and current, and show the source for every value.
-- Make output dependable for scripts and other tools: stable ids, versioned JSON, typed API.
+- Make output dependable for scripts and other tools: stable ids, versioned JSON, typed API (F13, planned for v0.3).
 - Test end to end against real S3-compatible servers, not only mocks.
 
 ### Non-goals (v0.2)
@@ -302,7 +302,7 @@ Output: a results table, a suggested `botocore.config.Config(...)` snippet, and 
 
 ### v0.2 build order
 
-F9, F11, F14, then F10, F12, F13. Build one feature per request and stop after each. If time runs short, the first three ship as 0.2.0. Security rules S1-S11 apply to every new entry point.
+F9, F11, F14, then F10: these ship as 0.2.0. F12 and F13 are planned for 0.3. Build one feature per request and stop after each. Security rules S1-S11 apply to every new entry point.
 
 ### F9 - Framework integrations
 
@@ -365,7 +365,7 @@ s3 =
 
 **Done when:** validation passes, the README table is regenerated, every new value has an official source, and the detection table tests cover each new provider.
 
-### F12 - Keep the data fresh
+### F12 - Keep the data fresh (planned for v0.3)
 
 - `.github/workflows/freshness.yml`: runs monthly and on manual dispatch. One job, `permissions: contents: read, issues: write`, no secrets, actions pinned to SHAs.
 - It runs `scripts/stale_profiles.py`, which lists profiles whose `last_verified` is older than 180 days, and opens or updates a single issue titled "Provider data to re-verify" (no duplicates).
@@ -375,7 +375,7 @@ s3 =
 
 **Done when:** the script is unit-tested with fake dates and the workflow checker passes.
 
-### F13 - Dependable output for scripts and tools
+### F13 - Dependable output for scripts and tools (planned for v0.3)
 
 - Every `--json` output includes `"schema_version": 1`. Document the schema in `docs/json-output.md`; changes follow semantic versioning.
 - Stable hint ids next to R1-R5: `checksum-headers`, `region-mismatch`, `addressing-style`, `unsupported-feature`, `wrong-endpoint`. Add `s3quirks.Hint` (id, cause, fix, source) and `s3quirks.find_hint(exc, ...) -> Hint | None`. `explain()` keeps returning `str | None`.

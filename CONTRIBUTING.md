@@ -113,7 +113,7 @@ uv run --isolated --no-dev --group aio pytest tests/test_aio.py
 ## Releasing (maintainer)
 
 1. Set the version in `src/s3quirks/__init__.py` and date the entry in `CHANGELOG.md`.
-2. Commit, then tag and push: `git tag v0.1.0` and `git push origin v0.1.0`.
+2. Commit, then tag and push: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
 3. The `release` workflow builds the wheel and sdist, checks that the wheel installs and
    reports the tag's version, and waits for approval in the `pypi` environment before
    publishing to PyPI with trusted publishing (no API tokens).

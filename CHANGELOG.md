@@ -4,7 +4,7 @@ All notable changes to this project are listed here. The format is based on
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [semantic versioning](https://semver.org/).
 
-## 0.2.0 - unreleased
+## 0.2.0 - 2027-01-01
 
 ### Added
 
@@ -12,17 +12,16 @@ All notable changes to this project are listed here. The format is based on
   django-storages-s3.
 - `s3quirks.s3fs_options()`: arguments for `s3fs.S3FileSystem`, also usable as pandas and Dask
   `storage_options`.
-- `s3quirks.config_for()` is now tested with aiobotocore's `create_client`.
+- `s3quirks aws-profile`: prints a profile for `~/.aws/config`, so the AWS CLI and other AWS SDKs
+  can use the same settings. It uses only keys that AWS documents, never includes credentials and
+  never writes files. Its output doesn't depend on your env vars or `~/.aws/config`.
+- `s3quirks detect --sources`: the docs page and `last_verified` date behind every value that
+  came from a profile. Profiles list these pages in a new `value_sources` table.
 - Provider profiles matched by hostname: Hetzner Object Storage (`hetzner`), Scaleway Object
   Storage (`scaleway`), OVHcloud Object Storage (`ovhcloud`), Akamai (Linode) Object Storage
   (`akamai-linode`) and Storj (`storj`).
 - Provider profiles for self-hosted servers, selected with `provider=`: Garage (`garage`) and
   SeaweedFS (`seaweedfs`).
-- `s3quirks detect --sources`: the docs page and `last_verified` date behind every value that
-  came from a profile. Profiles list these pages in a new `value_sources` table.
-- `s3quirks aws-profile`: prints a profile for `~/.aws/config`, so the AWS CLI and other AWS SDKs
-  can use the same settings. It uses only keys that AWS documents, never includes credentials and
-  never writes files. Its output doesn't depend on your env vars or `~/.aws/config`.
 - Profiles can have a `checksum_warning`, for providers whose docs say that `when_required` may not
   be enough: Storj and Akamai. `aws-profile` prints it as a comment.
 - Python 3.15 is supported.
@@ -33,18 +32,19 @@ All notable changes to this project are listed here. The format is based on
 
 ### Changed
 
-- All existing profiles were checked again against the current official docs on 2026-12-25:
+- All existing profiles were checked again against the official docs on 2026-12-25:
   - DigitalOcean Spaces: `request_checksum_calculation` and `response_checksum_validation` are
     now `when_supported`, because its release notes say it accepts the default checksums of
     current AWS SDKs. boto3's integrity checksums therefore stay on for Spaces.
   - DigitalOcean Spaces: `<bucket>.<region>.digitaloceanspaces.com` is detected, and region names
     must look like `nyc3`, so CDN and static website hostnames don't match.
-  - Backblaze B2: `<bucket>.s3.<region>.backblazeb2.com` is detected.
-  - Backblaze B2: `presigned_post` is listed as unsupported.
+  - Backblaze B2: `<bucket>.s3.<region>.backblazeb2.com` is detected, and `presigned_post` is
+    listed as unsupported.
   - Cloudflare R2, Backblaze B2, MinIO and Ceph RGW: updated notes and sources. The MinIO notes
     say that the community repository is archived and that the docs describe MinIO AIStor.
   - Amazon S3 and Hugging Face Storage Buckets: no changes.
-- The checksum hint, README and SPEC.md no longer say that "many" providers reject boto3's default
+- s3quirks now requires s3transfer 0.11.2 or later, which boto3 already installs (see Fixed).
+- The checksum hint and the docs no longer say that "many" providers reject boto3's default
   checksums. Some providers and older self-hosted versions do, several have since fixed it, and
   `s3quirks probe` shows whether a provider still needs `when_required`.
 
@@ -52,20 +52,32 @@ All notable changes to this project are listed here. The format is based on
 
 - `upload_file()` and `upload_fileobj()` no longer send checksum headers with `when_required` when
   an old s3transfer is installed. boto3 1.36 allows s3transfer 0.11.0 and 0.11.1, which ignore the
-  setting, so s3quirks now requires s3transfer 0.11.2 or later (boto3 already installs s3transfer).
+  setting.
 - AWS endpoints in the European Sovereign Cloud and in one isolated partition, and some dualstack
   hostnames, are left unchanged with every supported botocore version. Older versions, such as
   1.36.0, don't know these domains, so s3quirks treated them as another provider.
-- `s3quirks probe --multipart` no longer fails on servers that need the checksum algorithm when an
-  upload starts, such as Garage. boto3's own uploads always worked there.
+- `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options
+  (such as `connector_args`). Before, it raised `TypeError`. `config_for()` is now tested with
+  aiobotocore's `create_client`.
+- The checksum hint also covers `MissingContentLength`, which Akamai's docs list as an error caused
+  by the default checksums.
 - `s3quirks probe` no longer says that virtual-host addressing works on servers that ignore the
   hostname, such as Garage without `root_domain`. It now writes an object path-style and passes the
   check only if the same bytes come back with the bucket in the hostname. The check is skipped for
   bucket names that botocore never puts in the hostname, such as `my.bucket` over https.
-- The checksum hint also covers `MissingContentLength`, which Akamai's docs list as an error caused
-  by the default checksums.
-- `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options
-  (such as `connector_args`). Before, it raised `TypeError`.
+- `s3quirks probe --multipart` no longer fails on servers that need the checksum algorithm when an
+  upload starts, such as Garage. boto3's own uploads always worked there.
+- `s3quirks probe` keeps deleting its other test objects when one delete fails with an unexpected
+  error, and reports the object it left behind. Before, the error stopped the cleanup.
+
+### Security
+
+- Usage errors of the `s3quirks` command name the problem without repeating what was typed. Before,
+  a mistake such as `--secret-key VALUE` or `https://KEY:SECRET@host` in the wrong place printed
+  the secret in the error, where it could end up in logs.
+- A provider profile's `name` must be one line of printable ASCII text, and its `id` can't end with
+  a line break. `aws-profile` prints both in a comment, where a second line would be read as a
+  setting in `~/.aws/config`.
 
 ## 0.1.0 - unreleased
 

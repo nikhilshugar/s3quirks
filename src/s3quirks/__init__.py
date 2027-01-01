@@ -6,7 +6,7 @@ from s3quirks.factory import client, config_for
 from s3quirks.integrations import django_options, s3fs_options
 from s3quirks.profiles import Profile
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 __all__ = [
     "Profile",
