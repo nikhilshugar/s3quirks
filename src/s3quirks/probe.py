@@ -279,13 +279,37 @@ class _Probe:
     def _addressing(self) -> tuple[str, str]:
         if is_ip_address(self.report.endpoint_host):
             return SKIP, "the endpoint is an IP address, so the bucket can't go in the hostname"
+        # An answer alone proves nothing: a server that ignores the hostname (Garage without
+        # root_domain) answers 200 for any bucket. So write an object path-style and read it back
+        # with the bucket in the hostname. Never the other way round: such a server would take
+        # the first part of the key for the bucket, and the write could land outside the prefix.
+        virtual = self._client("virtual", "when_required")
+        key = self.prefix + "addressing.txt"
+        body = f"s3quirks probe addressing {secrets.token_hex(16)}\n".encode()
         try:
-            self._client("virtual", "when_required").head_bucket(Bucket=self.bucket)
+            if not self._in_hostname(virtual, key):
+                return SKIP, "this bucket name can't go in the hostname, so boto3 uses path-style"
+            self._track(key, self.safe.put_object(Bucket=self.bucket, Key=key, Body=body))
+        except (ClientError, BotoCoreError) as exc:
+            return SKIP, f"no test object: the path-style PUT failed ({describe_error(exc)})"
+        try:
+            received = virtual.get_object(Bucket=self.bucket, Key=key)["Body"].read()
         except (ClientError, BotoCoreError) as exc:
             self.virtual_works = False
             return WARN, f"path-style works; virtual-host fails ({describe_error(exc)})"
+        if received != body:
+            self.virtual_works = False
+            return WARN, "path-style works; virtual-host returned different content"
         self.virtual_works = True
-        return PASS, "virtual-host and path-style both work"
+        return PASS, "virtual-host and path-style both reach the same object"
+
+    def _in_hostname(self, virtual, key: str) -> bool:
+        """Whether botocore puts the bucket in the hostname. With names that can't be there (such
+        as "my.bucket" over https) it uses path-style, even when told to use "virtual"."""
+        url = virtual.generate_presigned_url(  # made locally, no request; never printed
+            "get_object", Params={"Bucket": self.bucket, "Key": key}, ExpiresIn=PRESIGN_EXPIRES
+        )
+        return urlsplit(url).hostname == f"{self.bucket}.{urlsplit(self.endpoint_url).hostname}"
 
     def _put_default(self) -> tuple[str, str]:
         try:

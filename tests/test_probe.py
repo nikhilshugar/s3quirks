@@ -15,6 +15,7 @@ from xml.sax.saxutils import escape
 import boto3
 import pytest
 from botocore.awsrequest import AWSResponse
+from botocore.config import Config
 from botocore.exceptions import EndpointConnectionError
 
 from s3quirks import cli, probe
@@ -36,6 +37,7 @@ FORBIDDEN_IN_OUTPUT = (
     "X-Amz-Credential",
     "X-Amz-Security-Token",
 )
+VIRTUAL = Config(s3={"addressing_style": "virtual"})
 LEAKY_MESSAGE = (
     f"Key {FAKE_KEY_ID} secret {FAKE_SECRET} X-Amz-Signature={FAKE_SIGNATURE} "
     f"X-Amz-Credential={FAKE_KEY_ID} X-Amz-Security-Token={FAKE_TOKEN}"
@@ -58,6 +60,7 @@ class Request:
     key: str
     query: dict
     headers: dict
+    netloc: str = ""
 
 
 class FakeS3:
@@ -72,6 +75,7 @@ class FakeS3:
         # Behaviour
         self.head_bucket_status = 200
         self.virtual_ok = True
+        self.ignore_hostname = False  # like Garage without root_domain: only the path counts
         self.reject_checksums = False  # PUT/UploadPart with checksum headers -> 403
         self.reject_checksum_mode = False  # GET with x-amz-checksum-mode -> 400
         self.return_checksum = "good"  # "good" | "bad" | None
@@ -89,7 +93,9 @@ class FakeS3:
     def handle(self, request, **kwargs):
         parts = urlsplit(request.url)
         path = unquote(parts.path).lstrip("/")
-        if parts.netloc == self.netloc:
+        if self.ignore_hostname and not path:
+            return response(request.url, 200)  # taken for ListBuckets, whatever the bucket is
+        if parts.netloc == self.netloc or self.ignore_hostname:
             bucket, _, key = path.partition("/")
         else:  # virtual-host style
             if not self.virtual_ok:
@@ -105,7 +111,7 @@ class FakeS3:
         if "aws-chunked" in headers.get("content-encoding", ""):
             body = decode_aws_chunked(body)
         query = parse_qs(parts.query, keep_blank_values=True)
-        req = Request(request.method, bucket, key, query, headers)
+        req = Request(request.method, bucket, key, query, headers, parts.netloc)
         self.requests.append(req)
         return self.respond(request.url, req, body)
 
@@ -283,7 +289,7 @@ def test_everything_works(fake, session):
     assert report.unsupported == []
     assert not report.failed
     assert fake.objects == {} and fake.uploads == {}
-    assert report.deleted == 2  # object.txt and multipart.bin
+    assert report.deleted == 3  # addressing.txt, object.txt and multipart.bin
 
 
 def test_auth_failure_skips_the_rest_and_writes_nothing(fake, session):
@@ -317,6 +323,67 @@ def test_virtual_host_fails(fake, session):
     assert 'addressing_style = "path"' in report.toml_block()
     assert 's3={"addressing_style": "path"}' in report.config_snippet()
     assert 'signature_version="s3v4"' in report.config_snippet()
+
+
+def test_virtual_host_works(fake, session):
+    report = run(session)
+    assert report.check(2).status == "pass"
+    assert report.addressing_style is None
+    # Written path-style, then read with the bucket in the hostname.
+    sent = [(r.method, r.netloc) for r in fake.requests if r.key.endswith("/addressing.txt")]
+    assert sent == [
+        ("PUT", "localhost:9000"),
+        ("GET", f"{BUCKET}.localhost:9000"),
+        ("DELETE", "localhost:9000"),
+    ]
+
+
+def test_virtual_host_ignored_by_the_server(fake, session):
+    fake.ignore_hostname = True
+    virtual = session.client("s3", endpoint_url=LOCAL, config=VIRTUAL)
+    virtual.head_bucket(Bucket="no-such-bucket")  # succeeds, so HeadBucket proves nothing
+    fake.requests.clear()
+
+    report = run(session)
+    assert report.check(2).status == "warn"
+    assert report.check(2).detail == (
+        "path-style works; virtual-host fails (NoSuchBucket, HTTP 404)"
+    )
+    assert report.addressing_style == "path"
+    assert fake.objects == {}
+    # The server takes the prefix for a bucket name, so only a read may be sent that way.
+    for req in fake.requests:
+        assert req.bucket == BUCKET or (req.bucket, req.method) == (report.prefix[:-1], "GET")
+
+
+def test_virtual_host_returns_other_content(fake, session):
+    # A web server or proxy that answers 200 with a page of its own for every hostname.
+    original = fake.respond
+
+    def other_page(url, req, body):
+        if urlsplit(url).netloc != fake.netloc:
+            return response(url, 200, {"content-length": "5"}, b"hello")
+        return original(url, req, body)
+
+    fake.respond = other_page
+    report = run(session)
+    assert report.check(2).status == "warn"
+    assert report.check(2).detail == "path-style works; virtual-host returned different content"
+    assert report.addressing_style == "path"
+    assert fake.objects == {}
+
+
+@pytest.mark.parametrize("bucket", ["my.bucket", "My_Bucket"])
+def test_virtual_host_skipped_when_the_bucket_cannot_be_in_the_hostname(session, bucket):
+    # botocore falls back to path-style for these, so a working request would prove nothing.
+    server = FakeS3("https://s3.example.net")
+    server.install(session)
+    server.respond = lambda url, req, body: response(url, 200 if req.method == "HEAD" else 403)
+    report = probe.run_probe("https://s3.example.net", bucket, session=session)
+    assert report.check(2).status == "skip"
+    assert "can't go in the hostname" in report.check(2).detail
+    assert report.addressing_style is None
+    assert not any(r.key.endswith("/addressing.txt") for r in server.requests)
 
 
 def test_virtual_host_skipped_for_ip(session, monkeypatch):
@@ -357,6 +424,11 @@ def test_put_fails_even_without_checksums(fake, session):
     fake.reject_checksums = True
     fake.put = lambda url, req, body: fake.error(url, 403, "AccessDenied")
     report = run(session)
+    assert statuses(report)[2] == "skip"  # nothing to read back
+    assert report.check(2).detail == (
+        "no test object: the path-style PUT failed (AccessDenied, HTTP 403)"
+    )
+    assert report.addressing_style is None
     assert all(statuses(report)[n] == "skip" for n in range(4, 8))
     assert "PUT failed even with when_required (AccessDenied, HTTP 403)" in report.check(4).detail
     assert report.request_checksum_calculation == "when_required"
@@ -435,7 +507,7 @@ def test_versioned_bucket_deletes_every_version(fake, session):
     assert fake.objects == {}
     deletes = [r for r in fake.requests if r.method == "DELETE"]
     assert deletes and all("versionId" in r.query for r in deletes)
-    assert report.deleted == 3
+    assert report.deleted == 4
 
 
 def test_aws_endpoint_gets_no_suggestion(session, monkeypatch):
@@ -521,7 +593,8 @@ def test_cleanup_failure_is_reported(fake, session):
     fake.respond = no_deletes
     report = run(session)
     assert report.cleanup_errors == [
-        f"could not delete {report.prefix}object.txt (AccessDenied, HTTP 403)"
+        f"could not delete {report.prefix}{name} (AccessDenied, HTTP 403)"
+        for name in ("addressing.txt", "object.txt")
     ]
     assert report.failed
 
@@ -670,7 +743,7 @@ def test_cli_text_output(fake, capsys):
     assert "Provider:       Custom S3-compatible endpoint (custom)" in out
     assert re.search(r"^1  Auth and reachability\s+pass\s+HeadBucket succeeded", out, re.M)
     assert re.search(r"^2  Virtual-host vs path addressing\s+warn", out, re.M)
-    assert "Cleanup: deleted 1 test object(s)." in out
+    assert "Cleanup: deleted 2 test object(s)." in out
     assert "config = Config(" in out
     assert "[[provider]]" in out
 

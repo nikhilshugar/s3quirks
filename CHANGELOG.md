@@ -53,6 +53,10 @@ All notable changes to this project are listed here. The format is based on
   1.36.0, don't know these domains, so s3quirks treated them as another provider.
 - `s3quirks probe --multipart` no longer fails on servers that need the checksum algorithm when an
   upload starts, such as Garage. boto3's own uploads always worked there.
+- `s3quirks probe` no longer says that virtual-host addressing works on servers that ignore the
+  hostname, such as Garage without `root_domain`. It now writes an object path-style and passes the
+  check only if the same bytes come back with the bucket in the hostname. The check is skipped for
+  bucket names that botocore never puts in the hostname, such as `my.bucket` over https.
 - The checksum hint also covers `MissingContentLength`, which Akamai's docs list as an error caused
   by the default checksums.
 - `config_for()` accepts an aiobotocore `AioConfig` as `config=` and keeps its async options

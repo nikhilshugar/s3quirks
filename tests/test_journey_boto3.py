@@ -64,6 +64,7 @@ def test_probe_command(server):
     statuses = {check["number"]: check["status"] for check in report["checks"]}
     assert {number for number, status in statuses.items() if status == "fail"} == expected
     assert statuses[7] == "pass"  # the multipart upload ran
+    assert statuses[2] == "warn"  # neither server is set up for virtual-host requests
     assert done.returncode == (1 if expected else 0)
 
     # Nothing is left under the probe's prefix (the probe itself never lists).

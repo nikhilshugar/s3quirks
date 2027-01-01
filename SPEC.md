@@ -275,7 +275,7 @@ Rules for v0.1:
 Checks:
 
 1. Auth and reachability (HeadBucket)
-2. Virtual-host vs path addressing
+2. Virtual-host vs path addressing: write an object path-style, read it back with the bucket in the hostname, and pass only if the bytes match. An answer alone proves nothing, because some servers ignore the hostname. Skipped when the bucket can't go in the hostname (an IP address, or a bucket name that botocore only sends path-style)
 3. PUT with boto3's default checksums (`when_supported`)
 4. GET with response checksum validation on
 5. Conditional write: second PUT with `If-None-Match: *` on the same key is enforced (412), ignored, or rejected
