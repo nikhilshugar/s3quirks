@@ -206,6 +206,13 @@ def test_load_profiles_from_path(tmp_path):
         ({"last_verified": "2026-12-10"}, "'last_verified'"),
         ({"last_verified": datetime.datetime(2026, 12, 10, 12, 0)}, "'last_verified'"),
         ({"default_region": 5}, "'default_region' must be a string"),
+        ({"default_region": ""}, "'default_region' must be 1 to 63"),
+        ({"default_region": "eu-1\n"}, "'default_region' must be 1 to 63"),
+        ({"default_region": "eu-1\ncredential_process = x"}, "'default_region' must be 1 to 63"),
+        ({"default_region": "eu 1"}, "'default_region' must be 1 to 63"),
+        ({"default_region": "-eu"}, "'default_region' must be 1 to 63"),
+        ({"default_region": "123"}, "'default_region' must be 1 to 63"),
+        ({"default_region": "a" * 64}, "'default_region' must be 1 to 63"),
         ({"notes": ["a"]}, "'notes' must be a string"),
         ({"checksum_warning": "one\nregion = two"}, "'checksum_warning' must be one line"),
         ({"checksum_warning": ""}, "'checksum_warning' must be one line"),
@@ -233,6 +240,25 @@ def test_load_profiles_from_path(tmp_path):
 def test_bad_entry_rejected(changes, message):
     with pytest.raises(ProfileError, match=message):
         profile_from_dict(valid_entry(**changes))
+
+
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\n[default]\nregion = x"])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("id", "example"),
+        ("name", "Example"),
+        ("checksum_warning", "A warning."),
+        ("default_region", "us-east-1"),
+        ("addressing_style", "path"),
+        ("request_checksum_calculation", "when_required"),
+        ("response_checksum_validation", "when_required"),
+    ],
+)
+def test_values_that_aws_profile_prints_have_no_line_breaks(field, value, line_break):
+    assert getattr(profile_from_dict(valid_entry(**{field: value})), field) == value
+    with pytest.raises(ProfileError):
+        profile_from_dict(valid_entry(**{field: value + line_break}))
 
 
 # --- S2: never change AWS ---

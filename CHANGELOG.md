@@ -67,19 +67,20 @@ All notable changes to this project are listed here. The format is based on
   bucket names that botocore never puts in the hostname, such as `my.bucket` over https.
 - `s3quirks probe --multipart` no longer fails on servers that need the checksum algorithm when an
   upload starts, such as Garage. boto3's own uploads always worked there.
-- `s3quirks probe` keeps deleting its other test objects when one delete fails with an unexpected
-  error, and reports the object it left behind. Before, the error stopped the cleanup.
+- `s3quirks probe` finishes its cleanup when deleting a test object or aborting the multipart upload
+  fails with an unexpected error, and reports what it left behind. Before, such an error stopped
+  the probe.
 
 ### Security
 
 - Usage errors of the `s3quirks` command name the problem without repeating what was typed. Before,
   a mistake such as `--secret-key VALUE` or `https://KEY:SECRET@host` in the wrong place printed
   the secret in the error, where it could end up in logs.
-- A provider profile's `name` must be one line of printable ASCII text, and its `id` can't end with
-  a line break. `aws-profile` prints both in a comment, where a second line would be read as a
-  setting in `~/.aws/config`.
+- No provider profile value that `aws-profile` prints can contain a line break, which could add a
+  setting to `~/.aws/config`: `name` must be one line of printable ASCII text, `id` can't end with
+  a line break, and `default_region` follows the same rule as `--region`.
 
-## 0.1.0 - unreleased
+## 0.1.0 - 2026-12-11
 
 First release.
 

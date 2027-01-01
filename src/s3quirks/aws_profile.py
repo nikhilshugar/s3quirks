@@ -12,6 +12,7 @@ import re
 
 from s3quirks.detect import InputError, parse_endpoint
 from s3quirks.factory import Settings
+from s3quirks.profiles import HOST_LABEL, is_region
 
 # Settings that s3quirks.client() applies but that neither of the pages above has a key for.
 LEFT_OUT = ("signature_version",)
@@ -19,15 +20,15 @@ LEFT_OUT = ("signature_version",)
 # The name, region and endpoint end up in a config file, where a line break or a bracket could
 # start a new setting or section. So each has a short list of allowed characters instead of a list
 # of bad ones. Always used with fullmatch(): "$" would allow a line break at the end.
-_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"  # one part of a hostname
+# The rule for regions is is_region(), which also checks the default_region of every profile.
 # Section names: letters, numbers, hyphens and underscores
 # (https://docs.aws.amazon.com/sdkref/latest/guide/file-format.html).
 _NAME_RE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_-]{0,63}")
-_REGION_RE = re.compile(_LABEL)  # botocore also wants regions to be valid hostname parts
 # No query or fragment: AWS documents only a scheme, a host and a path, and a query can hold a
 # signature.
 _ENDPOINT_RE = re.compile(
-    rf"(?i:https?)://{_LABEL}(?:\.{_LABEL})*\.?(?::[0-9]{{1,5}})?(?:/[A-Za-z0-9._~%+/-]*)?"
+    rf"(?i:https?)://{HOST_LABEL}(?:\.{HOST_LABEL})*\.?"
+    r"(?::[0-9]{1,5})?(?:/[A-Za-z0-9._~%+/-]*)?"
 )
 _UNSAFE_RE = re.compile(r"[\x00-\x20\x7f-\xa0\u2028\u2029\[\]]")
 
@@ -38,7 +39,7 @@ def check_input(endpoint_url: str, name: str, region: str | None = None) -> None
         raise InputError(
             "--name must be 1 to 64 letters, digits, '-' or '_', and must not start with '-'"
         )
-    if region is not None and (not _REGION_RE.fullmatch(region) or region.isdigit()):
+    if region is not None and not is_region(region):
         raise InputError(
             "--region must be 1 to 63 letters, digits or '-', not start or end with '-', and "
             "not be only digits"

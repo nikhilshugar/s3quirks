@@ -38,6 +38,7 @@ _ID_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 # For text that aws-profile prints as a comment in a config file, where a second line would be a
 # setting.
 _ONE_LINE_RE = re.compile(r"[ -~]+")
+HOST_LABEL = r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?"  # one part of a hostname
 _STR_FIELDS = (
     "region_from_host",
     "default_region",
@@ -81,6 +82,11 @@ class Profile:
     # Set by detect(), never by providers.toml: the region read from the endpoint hostname with
     # region_from_host. Kept apart from default_region because it has a higher precedence.
     host_region: str | None = None
+
+
+def is_region(value: str) -> bool:
+    """Whether `value` can be a region name. botocore wants them to be valid hostname parts."""
+    return bool(re.fullmatch(HOST_LABEL, value)) and not value.isdigit()
 
 
 def load_profiles(path: Path | str | None = None) -> dict[str, Profile]:
@@ -155,6 +161,12 @@ def profile_from_dict(entry: dict) -> Profile:
 
     if not _ONE_LINE_RE.fullmatch(entry.get("checksum_warning", "-")):
         raise fail("'checksum_warning' must be one line of printable ASCII text")
+
+    if "default_region" in entry and not is_region(entry["default_region"]):
+        raise fail(
+            "'default_region' must be 1 to 63 letters, digits or '-', not start or end with '-', "
+            "and not be only digits"
+        )
 
     for feature in entry.get("unsupported", []):
         if feature not in FEATURE_IDS:

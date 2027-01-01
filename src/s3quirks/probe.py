@@ -435,7 +435,7 @@ class _Probe:
     def _abort(self, key: str, upload_id: str) -> None:
         try:
             self.safe.abort_multipart_upload(Bucket=self.bucket, Key=key, UploadId=upload_id)
-        except (ClientError, BotoCoreError) as exc:
+        except Exception as exc:  # whatever goes wrong here, the objects still get deleted
             self.report.cleanup_errors.append(
                 f"could not abort the multipart upload of {key} ({describe_error(exc)})"
             )

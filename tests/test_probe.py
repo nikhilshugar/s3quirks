@@ -599,6 +599,26 @@ def test_cleanup_failure_is_reported(fake, session):
     assert report.failed
 
 
+def test_cleanup_continues_after_an_unexpected_exception_in_the_abort(fake, session):
+    original = fake.respond
+
+    def crash_on_abort(url, req, body):
+        if req.method == "DELETE" and "uploadId" in req.query:
+            raise RuntimeError(LEAKY_MESSAGE)
+        return original(url, req, body)
+
+    fake.respond = crash_on_abort
+    fake.fail_part = 2
+    report = run(session, multipart=True)
+    assert "InternalError, HTTP 500" in report.check(7).detail  # the first error is still shown
+    assert report.cleanup_errors == [
+        f"could not abort the multipart upload of {report.prefix}multipart.bin (RuntimeError)"
+    ]
+    assert report.deleted == 2
+    assert fake.objects == {}
+    assert report.failed
+
+
 def test_cleanup_continues_after_an_unexpected_exception(fake, session):
     original = fake.respond
 
