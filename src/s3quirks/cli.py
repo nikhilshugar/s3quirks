@@ -2,8 +2,9 @@
 
 Credentials are never accepted as options: anything that needs them uses the normal boto3
 credential chain. Endpoint URLs with a username or password are rejected, and endpoint URLs
-are never printed, only their hostname. Pasted error messages, and error messages from botocore
-(which can contain the URL), are never printed either.
+are never printed, only their hostname. The exception is `aws-profile`, whose output needs the
+URL: it accepts only a scheme, a host, a port and a path. Pasted error messages, and error
+messages from botocore (which can contain the URL), are never printed either.
 """
 
 import argparse
@@ -12,9 +13,10 @@ import sys
 import textwrap
 
 from s3quirks import __version__, probe
-from s3quirks.detect import InputError, parse_endpoint, provider_ids
+from s3quirks.aws_profile import LEFT_OUT, check_input, profile_block
+from s3quirks.detect import InputError, is_disabled, parse_endpoint, provider_ids
 from s3quirks.explain import NOTE_PREFIX, explain, parse_error
-from s3quirks.factory import CHECKSUM_SETTINGS, resolve
+from s3quirks.factory import CHECKSUM_SETTINGS, Settings, resolve, warn_if_insecure
 from s3quirks.profiles import VALUE_FIELDS, Profile, load_profiles
 
 SETTING_NAMES = ("region", "addressing_style", *CHECKSUM_SETTINGS, "signature_version")
@@ -64,6 +66,24 @@ def build_parser() -> argparse.ArgumentParser:
     )
     add_json_option(explain_cmd)
     explain_cmd.set_defaults(run=run_explain)
+
+    aws_profile = commands.add_parser(
+        "aws-profile",
+        help="print a ~/.aws/config profile for the AWS CLI and other AWS SDKs",
+        description=(
+            "Print a profile block to paste into ~/.aws/config. Nothing is written and no "
+            "credentials are printed. The output depends only on these arguments, not on AWS_* "
+            "env vars or your own ~/.aws/config."
+        ),
+    )
+    aws_profile.add_argument("endpoint_url", help="e.g. https://s3.us-west-004.backblazeb2.com")
+    aws_profile.add_argument("--name", metavar="NAME", required=True, help="name for the profile")
+    aws_profile.add_argument(
+        "--provider", choices=providers, help="force a profile (for custom domains)"
+    )
+    aws_profile.add_argument("--region", metavar="R", help="region to sign requests for")
+    add_json_option(aws_profile)
+    aws_profile.set_defaults(run=run_aws_profile)
 
     probe_cmd = commands.add_parser(
         "probe",
@@ -124,11 +144,7 @@ def run_detect(args) -> None:
         "endpoint_host": host,
         "provider": profile_dict(settings.profile) if settings.profile else None,
         "changes_nothing": settings.changes_nothing,
-        "settings": {
-            name: {"value": getattr(settings, name), "source": settings.sources[name]}
-            for name in SETTING_NAMES
-            if name in settings.sources
-        },
+        "settings": settings_dict(settings),
     }
     if args.sources:
         result["profile_values"] = profile_values(settings.profile)
@@ -242,6 +258,45 @@ def run_explain(args) -> None:
         )
 
 
+# --- aws-profile ---
+
+
+def run_aws_profile(args) -> None:
+    check_input(args.endpoint_url, args.name, args.region)
+    if not is_disabled():
+        warn_if_insecure(args.endpoint_url)
+    settings = resolve(
+        args.endpoint_url,
+        provider=args.provider,
+        region_name=args.region,
+        use_environment=False,
+    )
+    profile = settings.profile
+    block = None
+    if not settings.changes_nothing:
+        block = profile_block(args.endpoint_url, args.name, settings)
+    if args.json:
+        print_json(
+            {
+                "endpoint_host": parse_endpoint(args.endpoint_url)[0],
+                "provider": profile_dict(profile) if profile else None,
+                "changes_nothing": settings.changes_nothing,
+                "name": args.name,
+                "settings": settings_dict(settings),
+                "left_out": [name for name in LEFT_OUT if name in settings.sources],
+                "warning": profile.checksum_warning if profile else None,
+                "config": block,
+            }
+        )
+    elif block:
+        print(block)
+    # Comments, so that the output is harmless if it is redirected into a config file.
+    elif profile is None:  # only the kill switch gives no profile for an endpoint
+        print("# S3QUIRKS_DISABLE=1 is set, so s3quirks changes nothing.")
+    else:
+        print("# AWS endpoint: there is nothing to change. The AWS defaults are right.")
+
+
 # --- probe ---
 
 
@@ -286,6 +341,15 @@ def run_probe(args) -> int:
 
 
 # --- helpers ---
+
+
+def settings_dict(settings: Settings) -> dict:
+    """Every setting with its value and where it came from. Empty when nothing is changed."""
+    return {
+        name: {"value": getattr(settings, name), "source": settings.sources[name]}
+        for name in SETTING_NAMES
+        if name in settings.sources
+    }
 
 
 def profile_dict(profile: Profile) -> dict:

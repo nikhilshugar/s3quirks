@@ -398,8 +398,9 @@ USERINFO_URLS = [
         ["detect", "{url}"],
         ["explain", error_line("SignatureDoesNotMatch", "PutObject"), "--endpoint", "{url}"],
         ["probe", "--endpoint", "{url}", "--bucket", "b"],
+        ["aws-profile", "{url}", "--name", "b"],
     ],
-    ids=["detect", "explain", "probe"],
+    ids=["detect", "explain", "probe", "aws-profile"],
 )
 def test_userinfo_endpoint_rejected_without_echo(capsys, monkeypatch, url, argv):
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAS3QUIRKSFAKE0002")

@@ -90,6 +90,7 @@ s3quirks/
     profiles.py        # load + validate providers.toml
     detect.py          # endpoint URL -> Profile
     factory.py         # config_for(), client()
+    aws_profile.py     # the ~/.aws/config block (F10)
     integrations.py    # django_options(), s3fs_options() (F9)
     explain.py         # error rules + install()
     probe.py           # live checks (F7)
@@ -119,6 +120,7 @@ default_region = "us-east-1"                                 # optional
 addressing_style = "path"                                    # "virtual" | "path" | "auto"
 request_checksum_calculation = "when_required"               # "when_required" | "when_supported"
 response_checksum_validation = "when_required"               # "when_required" | "when_supported"
+checksum_warning = "..."                                     # optional, one line: the docs say when_required may not be enough
 unsupported = ["object_lock"]                                # feature ids, see list below
 notes = ""
 sources = ["https://docs.example.com/s3-compatibility"]      # official docs only
@@ -327,14 +329,20 @@ region = <region>
 request_checksum_calculation = <mode>
 response_checksum_validation = <mode>
 services = s3quirks-NAME
+s3 =
+  addressing_style = <style>
 
 [services s3quirks-NAME]
 s3 =
   endpoint_url = <endpoint>
 ```
 
-- Add nested `s3 =` settings such as `addressing_style` only where AWS documents them, and say in the README which tools read which keys (check the "Support by AWS SDKs and tools" tables in the AWS SDKs and Tools Reference Guide).
+- Print only keys in the AWS SDKs and Tools Reference Guide or the AWS CLI docs. `addressing_style` is documented only for the AWS CLI (and boto3), nested under the profile's own `s3 =`. The signature version has no documented key there: leave it out and say so in a comment line. Say in the README which tools read which keys (check the "Support by AWS SDKs and tools" tables in the AWS SDKs and Tools Reference Guide).
 - AWS endpoints: print that there is nothing to change, exit 0.
+- The settings come from the same `resolve()` as `detect`, but without env vars and shared config: the output depends only on the endpoint, the provider and the command's own options.
+- `--name`, `--region` and the endpoint are untrusted. Each has a short list of allowed characters, so a line break, bracket or control character can't add settings to a config file. The endpoint can't have a query or fragment, and an IPv6 address needs a hostname. Errors never echo the value.
+- Add a comment line with the profile's `checksum_warning`, if it has one.
+- Everything printed that isn't a setting is a `#` comment, so redirected output is harmless.
 - Print only. Never write files. Never print credentials (S11).
 
 **Done when:** output tests for every bundled provider, the AWS case and the no-credentials rule; the F14 end-to-end job copies a file with the AWS CLI using only the generated profile (via `AWS_CONFIG_FILE` pointing to a temp file).
@@ -387,8 +395,8 @@ s3 =
    - pandas `to_csv` / `read_csv` round trip through s3fs
    - aiobotocore upload and download
    - `s3quirks probe --multipart` passes and leaves nothing behind (a server whose profile lists `conditional_writes` as unsupported may fail only that check)
-   - AWS CLI copy using only the `aws-profile` output: not included yet, because it needs F10. Add it to the `journeys` job when F10 is built.
-   - A missing server or library fails the journey in CI instead of skipping it.
+   - AWS CLI upload and download (`aws s3 cp` and `aws s3api put-object`), using only the `aws-profile` output through `AWS_CONFIG_FILE`
+   - A missing server, library or AWS CLI fails the journey in CI instead of skipping it.
    - Integration packages are test-only dependencies.
 5. **Security regression:** for every new entry point, userinfo URLs are rejected without echoing; S3 hosts in every AWS partition are left unchanged; no credentials in any output (S11).
 6. **Packaging:** build, check that the metadata and README render on PyPI (`twine check` or equivalent), install the wheel in a clean venv, run `s3quirks --version`.

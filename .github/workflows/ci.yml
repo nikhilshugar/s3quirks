@@ -104,6 +104,8 @@ jobs:
           - { name: django-storages, group: "--group django-storages", tests: tests/test_journey_django.py }
           - { name: django-storages-s3, group: "--group django-storages-s3", tests: tests/test_journey_django.py }
           - { name: aio, group: "--no-dev --group aio", tests: tests/test_journey_aio.py }
+          # The AWS CLI itself is part of the ubuntu-latest image; the test fails without it.
+          - { name: aws-cli, group: "", tests: tests/test_journey_aws_cli.py }
     name: journeys (${{ matrix.server }}, ${{ matrix.libraries.name }})
     runs-on: ubuntu-latest
     timeout-minutes: 15

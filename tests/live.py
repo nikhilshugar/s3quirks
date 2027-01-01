@@ -13,6 +13,7 @@ skipped: a missing server or library is a failure, and s3quirks must be the inst
 """
 
 import os
+import shutil
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -83,6 +84,14 @@ def wait_until_ready() -> None:
             if time.monotonic() > deadline:
                 raise
             time.sleep(0.5)  # between two tries
+
+
+def find_command(name: str, path: str | None = None) -> str:
+    """Where a command is installed. If it is missing, the test is skipped, or fails in CI."""
+    command = shutil.which(name, path=path)
+    if command is None:
+        (pytest.fail if REQUIRED else pytest.skip)(f"the {name} command is not installed")
+    return command
 
 
 def keys_under(prefix: str) -> list[str]:

@@ -40,13 +40,14 @@ _STR_FIELDS = (
     "addressing_style",
     "request_checksum_calculation",
     "response_checksum_validation",
+    "checksum_warning",
     "notes",
 )
 _LIST_FIELDS = ("endpoint_patterns", "unsupported", "sources")
 _KNOWN_KEYS = {"id", "name", "last_verified", "value_sources", *_STR_FIELDS, *_LIST_FIELDS}
 
 # Provider facts: every one of these that a profile sets can be traced in `value_sources`.
-VALUE_FIELDS = ("endpoint_patterns", *_OVERRIDE_FIELDS, "unsupported")
+VALUE_FIELDS = ("endpoint_patterns", *_OVERRIDE_FIELDS, "checksum_warning", "unsupported")
 
 
 class ProfileError(ValueError):
@@ -66,6 +67,8 @@ class Profile:
     addressing_style: str | None = None
     request_checksum_calculation: str | None = None
     response_checksum_validation: str | None = None
+    # Set when the provider's docs say that when_required may not be enough. One line.
+    checksum_warning: str | None = None
     unsupported: tuple[str, ...] = ()
     notes: str = ""
     sources: tuple[str, ...] = ()
@@ -144,6 +147,10 @@ def profile_from_dict(entry: dict) -> Profile:
     _check_choice(entry, "request_checksum_calculation", CHECKSUM_MODES, fail)
     _check_choice(entry, "response_checksum_validation", CHECKSUM_MODES, fail)
 
+    if not re.fullmatch(r"[ -~]+", entry.get("checksum_warning", "-")):
+        # It is printed as a comment in a config file, where a second line would be a setting.
+        raise fail("'checksum_warning' must be one line of printable ASCII text")
+
     for feature in entry.get("unsupported", []):
         if feature not in FEATURE_IDS:
             raise fail(f"unknown feature id {feature!r} in 'unsupported'")
@@ -182,6 +189,7 @@ def profile_from_dict(entry: dict) -> Profile:
         addressing_style=entry.get("addressing_style"),
         request_checksum_calculation=entry.get("request_checksum_calculation"),
         response_checksum_validation=entry.get("response_checksum_validation"),
+        checksum_warning=entry.get("checksum_warning"),
         unsupported=tuple(entry.get("unsupported", [])),
         notes=entry.get("notes", ""),
         sources=tuple(sources),

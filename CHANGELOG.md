@@ -20,11 +20,16 @@ All notable changes to this project are listed here. The format is based on
   SeaweedFS (`seaweedfs`).
 - `s3quirks detect --sources`: the docs page and `last_verified` date behind every value that
   came from a profile. Profiles list these pages in a new `value_sources` table.
-
+- `s3quirks aws-profile`: prints a profile for `~/.aws/config`, so the AWS CLI and other AWS SDKs
+  can use the same settings. It uses only keys that AWS documents, never includes credentials and
+  never writes files. Its output doesn't depend on your env vars or `~/.aws/config`.
+- Profiles can have a `checksum_warning`, for providers whose docs say that `when_required` may not
+  be enough: Storj and Akamai. `aws-profile` prints it as a comment.
 - Python 3.15 is supported.
 - End-to-end tests in CI, from the built wheel against real SeaweedFS and Garage servers: boto3,
-  django-storages, django-storages-s3, pandas with s3fs, aiobotocore and `s3quirks probe`. The unit
-  tests also run on macOS, and with the oldest supported and the newest boto3.
+  django-storages, django-storages-s3, pandas with s3fs, aiobotocore, the AWS CLI and
+  `s3quirks probe`. The unit tests also run on macOS, and with the oldest supported and the newest
+  boto3.
 
 ### Changed
 

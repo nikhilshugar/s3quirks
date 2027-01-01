@@ -236,6 +236,7 @@ id = "akamai-linode"
 name = "Akamai (Linode) Object Storage"
 endpoint_patterns = ['^([a-z0-9-]+\.)?[a-z]{2}-[a-z]+-[0-9]+\.linodeobjects\.com$']
 request_checksum_calculation = "when_required"
+checksum_warning = "Akamai's docs say when_required may not work in all cases: with AWS CLI 2.23.5 it worked for aws s3api put-object but not for aws s3 cp. Their alternative is AWS CLI 2.22.35 or boto3 1.35.99."
 unsupported = ["checksum_headers"]
 notes = """
 Endpoint is <region>-<number>.linodeobjects.com. The hostname doesn't give the region reliably (in-bom-1 is in region in-bom-2, us-iad-18 in us-iad-2), so no region is read from it. \
@@ -261,6 +262,7 @@ endpoint_patterns = [
 request_checksum_calculation = [
     "https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details",
 ]
+checksum_warning = ["https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details"]
 unsupported = ["https://techdocs.akamai.com/cloud-computing/docs/aws-cli-sdks-support-details"]
 
 [[provider]]
@@ -268,6 +270,7 @@ id = "storj"
 name = "Storj"
 endpoint_patterns = ['^gateway\.storjshare\.io$']
 addressing_style = "path"
+checksum_warning = "Storj's docs say when_required may not work, and prefer a downgrade: only boto3 up to 1.35.99 works normally, and the AWS CLI is affected too."
 unsupported = ["acl", "lifecycle", "cors", "checksum_headers"]
 notes = """
 One global endpoint, gateway.storjshare.io, for the hosted S3 gateway. A self-hosted gateway needs provider="storj". \
@@ -286,6 +289,7 @@ last_verified = 2026-12-25
 [provider.value_sources]
 endpoint_patterns = ["https://storj.dev/dcs/api/s3/s3-compatible-gateway"]
 addressing_style = ["https://storj.dev/dcs/code/aws/nodejs"]
+checksum_warning = ["https://storj.dev/dcs/api/s3/s3-compatibility"]
 unsupported = ["https://storj.dev/dcs/api/s3/s3-compatibility"]
 
 [[provider]]

@@ -116,8 +116,63 @@ asyncio.run(main())
 
 You can pass your own `AioConfig` as `config=`. `s3quirks.install()` is only for boto3 clients.
 
-None of these return credentials: each library finds them in its usual places. For AWS
+None of these helpers return credentials: each library finds them in its usual places. For AWS
 endpoints, and with `S3QUIRKS_DISABLE=1`, they return only what you passed in.
+
+## Use with the AWS CLI and other AWS SDKs
+
+`s3quirks aws-profile` prints the same settings as a profile for `~/.aws/config`:
+
+```
+s3quirks aws-profile https://s3.us-west-004.backblazeb2.com --name b2
+```
+
+```ini
+[profile b2]
+region = us-west-004
+request_checksum_calculation = when_required
+response_checksum_validation = when_required
+services = s3quirks-b2
+s3 =
+  addressing_style = auto
+
+[services s3quirks-b2]
+s3 =
+  endpoint_url = https://s3.us-west-004.backblazeb2.com
+```
+
+It only prints: paste the block into `~/.aws/config` yourself. If you already have a profile with
+that name, replace it, because a config file with the same section twice doesn't load. Then use
+`aws s3 cp file.txt s3://my-bucket/ --profile b2`, or set `AWS_PROFILE=b2` for an SDK.
+
+**Credentials are not included.** Set up your own, for example with `aws configure --profile b2`,
+which stores them in `~/.aws/credentials`.
+
+Not every tool reads every key:
+
+| Key | Read by |
+|---|---|
+| `region` | The AWS CLI and every AWS SDK |
+| `request_checksum_calculation`, `response_checksum_validation` | AWS CLI v2 (2.23.0+) and v1 (1.37.0+), and the current SDKs: C++, Go v2, Java 2.x, JavaScript 3.x, Kotlin, .NET, PHP, Python (boto3), Ruby, Rust, Swift, PowerShell. Not Go v1, Java 1.x or JavaScript 2.x |
+| `services` with `endpoint_url` | AWS CLI v2 (2.13.0+) and v1 (1.29.0+), and the same SDKs |
+| `s3 =` with `addressing_style` | The AWS CLI and boto3 only. In other SDKs, turn on path-style in code if the block says `path` |
+
+The first three rows come from the
+[AWS SDKs and Tools Reference Guide](https://docs.aws.amazon.com/sdkref/latest/guide/settings-reference.html),
+the last one from the [AWS CLI](https://docs.aws.amazon.com/cli/latest/topic/s3-config.html) and
+[boto3](https://docs.aws.amazon.com/boto3/latest/guide/configuration.html) docs, and the versions
+from the AWS CLI changelogs. On some large EC2 instance types, `aws s3` uses another transfer
+client, which follows the checksum settings only from AWS CLI 2.36.43.
+
+- The signature version is left out, because the reference guide and the AWS CLI docs have no key
+  for it. This matters for presigned URLs from plain boto3, which can still use SigV2: use
+  `s3quirks.client()`, or set `signature_version` in code or, for boto3 only, under `s3 =`.
+- Env vars such as `AWS_REGION` or `AWS_DEFAULT_REGION`, `AWS_ENDPOINT_URL_S3` and `AWS_REQUEST_CHECKSUM_CALCULATION`
+  override the profile.
+- The output depends only on the arguments (`--provider` and `--region` are optional), not on your
+  own env vars or `~/.aws/config`. `s3quirks detect` does take those into account.
+- A comment warns you if the provider's docs say that `when_required` may not be enough, as
+  Storj's and Akamai's do. For AWS endpoints there is nothing to change, and the command says so.
 
 ## Status
 
@@ -242,6 +297,7 @@ s3quirks detect https://s3.us-west-004.backblazeb2.com   # profile and settings 
 s3quirks detect https://s3.fr-par.scw.cloud --sources    # plus the docs page behind each value
 s3quirks profiles                                        # bundled providers
 s3quirks explain "An error occurred (SignatureDoesNotMatch) ..." --endpoint URL
+s3quirks aws-profile URL --name NAME [--provider P] [--region R]   # for ~/.aws/config
 s3quirks probe --endpoint URL --bucket NAME [--region R] [--multipart]
 ```
 

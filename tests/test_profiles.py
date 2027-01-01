@@ -201,6 +201,8 @@ def test_load_profiles_from_path(tmp_path):
         ({"last_verified": datetime.datetime(2026, 12, 10, 12, 0)}, "'last_verified'"),
         ({"default_region": 5}, "'default_region' must be a string"),
         ({"notes": ["a"]}, "'notes' must be a string"),
+        ({"checksum_warning": "one\nregion = two"}, "'checksum_warning' must be one line"),
+        ({"checksum_warning": ""}, "'checksum_warning' must be one line"),
         ({"sources": "https://docs.example.com"}, "'sources' must be a list"),
         ({"endpoint_patterns": [1]}, "'endpoint_patterns' must be a list"),
         ({"addressing_style": "dns"}, "'addressing_style' must be one of"),

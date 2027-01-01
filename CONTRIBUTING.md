@@ -55,7 +55,7 @@ Steps:
 ## Journey tests
 
 `tests/test_journey_*.py` do what a user does (upload, download, presigned URLs, Django, pandas,
-aiobotocore, `s3quirks probe`) against a real S3-compatible server. They are skipped unless one
+aiobotocore, the AWS CLI, `s3quirks probe`) against a real S3-compatible server. They are skipped unless one
 is configured. To run them, start SeaweedFS in Docker with any key and secret you make up:
 
 ```
@@ -71,13 +71,16 @@ $env:S3QUIRKS_IT_BUCKET = "test-bucket"
 $env:S3QUIRKS_IT_ACCESS_KEY_ID = "<any-key>"
 $env:S3QUIRKS_IT_SECRET_ACCESS_KEY = "<any-secret>"
 uv run pytest tests/test_journey_boto3.py
+uv run pytest tests/test_journey_aws_cli.py
 uv run --isolated --group django-storages pytest tests/test_journey_django.py
 uv run --isolated --no-dev --group aio pytest tests/test_journey_aio.py
 ```
 
+The AWS CLI journey needs the `aws` command, and is skipped without it.
+
 CI runs them on every push against SeaweedFS and Garage, from the built wheel in a clean
 environment, with pinned images and random throwaway credentials. There, `S3QUIRKS_IT_REQUIRED=1`
-turns a missing server or library into a failure.
+turns a missing server, library or AWS CLI into a failure.
 
 ## Library tests
 

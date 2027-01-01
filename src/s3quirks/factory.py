@@ -72,8 +72,13 @@ def resolve(
     region_name: str | None = None,
     config: Config | None = None,
     session=None,
+    use_environment: bool = True,
 ) -> Settings:
-    """Decide every setting for `endpoint_url` by the precedence rules in SPEC.md."""
+    """Decide every setting for `endpoint_url` by the precedence rules in SPEC.md.
+
+    With `use_environment=False`, env vars and shared config are not read at all, so the result
+    is the same on every machine.
+    """
     if is_disabled():
         return Settings()
     profile = find_profile(endpoint_url, provider)
@@ -81,7 +86,10 @@ def resolve(
         return Settings(profile=profile)
 
     host, port = parse_endpoint(endpoint_url)
-    botocore_session = _botocore_session(session)
+    user_settings = {}
+    if use_environment:
+        botocore_session = _botocore_session(session)
+        user_settings = {name: _user_setting(botocore_session, name) for name in _USER_SETTINGS}
     from_profile = FROM_FALLBACK if profile.id == "custom" else FROM_PROFILE
     user_s3 = (config.s3 or {}) if config is not None else {}
     sources: dict[str, str] = {}
@@ -94,7 +102,7 @@ def resolve(
             (region_name, FROM_ARGUMENT),
             (getattr(config, "region_name", None), FROM_CONFIG),
             (profile.host_region, FROM_HOSTNAME),
-            (_user_setting(botocore_session, "region"), FROM_ENVIRONMENT),
+            (user_settings.get("region"), FROM_ENVIRONMENT),
             (profile.default_region, from_profile),
             (FALLBACK_REGION, FROM_FALLBACK),
         ),
@@ -117,7 +125,7 @@ def resolve(
             sources,
             name,
             (getattr(config, name, None), FROM_CONFIG),
-            (_user_setting(botocore_session, name), FROM_ENVIRONMENT),
+            (user_settings.get(name), FROM_ENVIRONMENT),
             (getattr(profile, name), from_profile),
             (FALLBACK_CHECKSUM, FROM_FALLBACK),
         )

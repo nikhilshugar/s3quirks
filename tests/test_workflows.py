@@ -6,6 +6,7 @@ Line-based on purpose (no YAML library): the workflows are small and keep a plai
 import re
 from pathlib import Path
 
+import live
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -104,6 +105,15 @@ def test_ci_runs_every_journey_on_every_server():
     assert 'S3QUIRKS_IT_REQUIRED: "1"' in job  # a skip would hide a broken setup
     assert "if: failure()\n        run: docker logs server" in job
     assert "sleep" not in job
+
+
+@pytest.mark.parametrize(
+    ("required", "outcome"), [(True, pytest.fail.Exception), (False, pytest.skip.Exception)]
+)
+def test_a_missing_command_fails_the_journey_only_in_ci(monkeypatch, tmp_path, required, outcome):
+    monkeypatch.setattr(live, "REQUIRED", required)
+    with pytest.raises(outcome, match="the aws command is not installed"):
+        live.find_command("aws", path=str(tmp_path))
 
 
 def test_ci_starts_only_pinned_images():
