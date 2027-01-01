@@ -2,22 +2,28 @@ version = 1
 revision = 5
 requires-python = ">=3.11"
 resolution-markers = [
-    "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
@@ -29,14 +35,8 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
 ]
@@ -50,20 +50,20 @@ conflicts = [[
 
 [[package]]
 name = "aiobotocore"
-version = "3.10.0"
+version = "3.11.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "aiohttp" },
     { name = "aioitertools" },
-    { name = "botocore", version = "1.43.117", source = { registry = "https://pypi.org/simple" } },
+    { name = "botocore", version = "1.44.23", source = { registry = "https://pypi.org/simple" } },
     { name = "jmespath" },
     { name = "multidict" },
     { name = "python-dateutil" },
     { name = "wrapt" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/16/40/659f2ac3915d329e3e8e5bf674d35ce1774f3117c6f60339d5e05e505c36/aiobotocore-3.10.0.tar.gz", hash = "sha256:35480ef11c51e23087273b85d97f80da2f356a46ce5f3fb88e24483cd343ffdb", size = 530781, upload-time = "2026-10-23T10:44:50.843Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/71/fa/4e7f0f1dc80d8923a1e9d49a3ed5deff28890927507117c5c56a2cb5e957/aiobotocore-3.11.0.tar.gz", hash = "sha256:210a7068fb89d968efe133a3927c161911ff3539aed22b5811dfb2c68ee3ab00", size = 644591, upload-time = "2026-12-27T20:30:06.1Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/bc/3bb8965204ba51bbf4d021bc89d1357cd2179a17ef71b5fc429e21b511a2/aiobotocore-3.10.0-py3-none-any.whl", hash = "sha256:de0ccbcb82b6b0009f1b6667f48442e9d0432f9b8bfe6172fa51777cbea89d03", size = 102759, upload-time = "2026-10-23T10:44:49.109Z" },
+    { url = "https://files.pythonhosted.org/packages/12/96/1b15f1de3d64ecd36fd2aa4afe5c7f416cd42d95ed5442b5a85d0206ab13/aiobotocore-3.11.0-py3-none-any.whl", hash = "sha256:1929dec28c0fa66df94bc153c04b342ba85dee606cf7dc614360ff30de0e9631", size = 103930, upload-time = "2026-12-27T20:30:04.175Z" },
 ]
 
 [[package]]
@@ -277,7 +277,7 @@ wheels = [
 
 [[package]]
 name = "boto3"
-version = "1.43.117"
+version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -291,13 +291,13 @@ resolution-markers = [
     "python_full_version < '3.12' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 dependencies = [
-    { name = "botocore", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
+    { name = "botocore", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "jmespath", marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "s3transfer", marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/94/a7/61f0295f79dfdcebb5aa01f86c614fac7e1294faabbd66259d3609c50539/boto3-1.43.117.tar.gz", hash = "sha256:f3d314908d866b577ee6b74ed432c21e565c4c4dbd640ef3fd5e0da30fa13a98", size = 112677, upload-time = "2026-10-21T19:30:03.849Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3a/94/f7e2a3f9fa00a4e25d2e7be96ae13748c354713e88646a3d53295d009742/boto3-1.44.23.tar.gz", hash = "sha256:9f0b1f57a34c8d134fd2ad8913c143c9e9ba472cbe32259ae0a19b0fe67b003e", size = 113882, upload-time = "2026-12-10T20:18:23.209Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/f3/3b/22b05a545fb95983733d84681364c6b0a36afb0710d832f77732d1fc4c0b/boto3-1.43.117-py3-none-any.whl", hash = "sha256:a5b6cd7e67653987fcf0e212187c16f7b58af2ae192e368f7212ddab7c05b25d", size = 140043, upload-time = "2026-10-21T19:30:02.114Z" },
+    { url = "https://files.pythonhosted.org/packages/17/22/3ae62a38bd9a4399f3e52ad131548c0c5bf2f93ea1525aa2d5cce0529630/boto3-1.44.23-py3-none-any.whl", hash = "sha256:f26832f5e8cc798122c6933390256bf08c741e3b28ec58054dad1947b0d2364f", size = 140848, upload-time = "2026-12-10T20:18:21.659Z" },
 ]
 
 [[package]]
@@ -328,7 +328,7 @@ wheels = [
 
 [[package]]
 name = "botocore"
-version = "1.43.117"
+version = "1.44.23"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'win32'",
@@ -346,9 +346,9 @@ dependencies = [
     { name = "python-dateutil", marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "urllib3", marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/6e/a0/d0a5c44ad6a01f195681ddcb4ce203f06c712811daf1d15f8f8785e8a9f8/botocore-1.43.117.tar.gz", hash = "sha256:71993702832cc37c2495048b9945f2929d306fccb3fb767e9964e437e637fa6c", size = 16366888, upload-time = "2026-10-21T19:29:59.274Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/7a/a0/ae8430c1282830e1e8dc23f34f56b15325389fec8ee0e975b44513c1b576/botocore-1.44.23.tar.gz", hash = "sha256:839b05f77d46b7c2fda003c7274ae55bc3751516ad6213b707abf1687c3a6f4b", size = 17889125, upload-time = "2026-12-10T20:18:18.268Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/10/94/050e35c9febf6dd2fce4a76be587ae4a323964865700467d9d7b082f7133/botocore-1.43.117-py3-none-any.whl", hash = "sha256:5920ef9b3002e1361846549078549d9154a6e0004c22853c01ce7b279d05d495", size = 16061765, upload-time = "2026-10-21T19:29:56.001Z" },
+    { url = "https://files.pythonhosted.org/packages/60/8a/c4f06447ec238413a350937f96ad88bd00f2b820a70a0e5a98f7a6f9f7b5/botocore-1.44.23-py3-none-any.whl", hash = "sha256:881ae605df66fd9e45da8c8147ca20807a553bdf253da7432321db5c51b4bac8", size = 17595107, upload-time = "2026-12-10T20:18:14.812Z" },
 ]
 
 [[package]]
@@ -412,18 +412,18 @@ name = "django"
 version = "6.1.4"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
+    "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra != 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
-    "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform == 'emscripten' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
     "python_full_version >= '3.12' and python_full_version < '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'group-8-s3quirks-aio' and extra != 'group-8-s3quirks-dev' and extra == 'group-8-s3quirks-django-storages' and extra != 'group-8-s3quirks-django-storages-s3'",
@@ -454,7 +454,7 @@ wheels = [
 
 [package.optional-dependencies]
 s3 = [
-    { name = "boto3", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' and (extra == 'group-8-s3quirks-dev' or extra == 'group-8-s3quirks-django-storages') or extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'" },
+    { name = "boto3", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' and (extra == 'group-8-s3quirks-dev' or extra == 'group-8-s3quirks-django-storages') or extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3'" },
     { name = "boto3", version = "1.45.9", source = { registry = "https://pypi.org/simple" }, marker = "(extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-django-storages') or (extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev') or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
 ]
 
@@ -463,7 +463,7 @@ name = "django-storages-s3"
 version = "0.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "boto3", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-django-storages-s3') or (extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev') or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
+    { name = "boto3", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-django-storages-s3') or (extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev') or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "boto3", version = "1.45.9", source = { registry = "https://pypi.org/simple" }, marker = "(python_full_version >= '3.12' and extra != 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-django-storages-s3') or (extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev') or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "django", version = "6.1.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' or (extra == 'group-8-s3quirks-aio' and extra == 'group-8-s3quirks-dev')" },
 ]
@@ -1241,7 +1241,7 @@ wheels = [
 name = "s3quirks"
 source = { editable = "." }
 dependencies = [
-    { name = "boto3", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
+    { name = "boto3", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "boto3", version = "1.45.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-8-s3quirks-aio' or extra == 'group-8-s3quirks-dev' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "s3transfer" },
 ]
@@ -1289,7 +1289,7 @@ name = "s3transfer"
 version = "0.19.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "botocore", version = "1.43.117", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
+    { name = "botocore", version = "1.44.23", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'group-8-s3quirks-aio' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
     { name = "botocore", version = "1.45.9", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'group-8-s3quirks-aio' or extra == 'group-8-s3quirks-dev' or (extra == 'group-8-s3quirks-django-storages' and extra == 'group-8-s3quirks-django-storages-s3')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/47/f9/03a60ad391a66115dd45ffc4b34195d472db5722918aef9e097714fa05e4/s3transfer-0.19.5.tar.gz", hash = "sha256:7678443a7355e24cf8ccd23626211aa95080518465c5a89e8b2e74e3989e40bb", size = 182808, upload-time = "2026-12-21T20:15:55.779Z" }
