@@ -33,7 +33,11 @@ _OVERRIDE_FIELDS = (
     "response_checksum_validation",
 )
 
-_ID_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+# Always used with fullmatch(): "$" would allow a line break at the end.
+_ID_RE = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+# For text that aws-profile prints as a comment in a config file, where a second line would be a
+# setting.
+_ONE_LINE_RE = re.compile(r"[ -~]+")
 _STR_FIELDS = (
     "region_from_host",
     "default_region",
@@ -117,7 +121,7 @@ def profile_from_dict(entry: dict) -> Profile:
         raise ProfileError("each provider must be a table")
 
     pid = entry.get("id")
-    if not isinstance(pid, str) or not _ID_RE.match(pid):
+    if not isinstance(pid, str) or not _ID_RE.fullmatch(pid):
         raise ProfileError(f"provider id must be lowercase letters, digits and dashes: {pid!r}")
 
     def fail(message: str) -> ProfileError:
@@ -130,6 +134,8 @@ def profile_from_dict(entry: dict) -> Profile:
     name = entry.get("name")
     if not isinstance(name, str) or not name.strip():
         raise fail("'name' must be a non-empty string")
+    if not _ONE_LINE_RE.fullmatch(name):
+        raise fail("'name' must be one line of printable ASCII text")
 
     last_verified = entry.get("last_verified")
     if isinstance(last_verified, datetime.datetime) or not isinstance(last_verified, datetime.date):
@@ -147,8 +153,7 @@ def profile_from_dict(entry: dict) -> Profile:
     _check_choice(entry, "request_checksum_calculation", CHECKSUM_MODES, fail)
     _check_choice(entry, "response_checksum_validation", CHECKSUM_MODES, fail)
 
-    if not re.fullmatch(r"[ -~]+", entry.get("checksum_warning", "-")):
-        # It is printed as a comment in a config file, where a second line would be a setting.
+    if not _ONE_LINE_RE.fullmatch(entry.get("checksum_warning", "-")):
         raise fail("'checksum_warning' must be one line of printable ASCII text")
 
     for feature in entry.get("unsupported", []):

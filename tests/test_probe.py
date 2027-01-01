@@ -599,6 +599,24 @@ def test_cleanup_failure_is_reported(fake, session):
     assert report.failed
 
 
+def test_cleanup_continues_after_an_unexpected_exception(fake, session):
+    original = fake.respond
+
+    def crash_on_first_object(url, req, body):
+        if req.method == "DELETE" and req.key.endswith("/addressing.txt"):
+            raise RuntimeError(LEAKY_MESSAGE)
+        return original(url, req, body)
+
+    fake.respond = crash_on_first_object
+    report = run(session, multipart=True)
+    assert report.cleanup_errors == [
+        f"could not delete {report.prefix}addressing.txt (RuntimeError)"
+    ]
+    assert report.deleted == 2
+    assert fake.keys() == {f"{report.prefix}addressing.txt"}
+    assert report.failed
+
+
 # --- S6: TLS ---
 
 

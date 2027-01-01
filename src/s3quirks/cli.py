@@ -4,11 +4,13 @@ Credentials are never accepted as options: anything that needs them uses the nor
 credential chain. Endpoint URLs with a username or password are rejected, and endpoint URLs
 are never printed, only their hostname. The exception is `aws-profile`, whose output needs the
 URL: it accepts only a scheme, a host, a port and a path. Pasted error messages, and error
-messages from botocore (which can contain the URL), are never printed either.
+messages from botocore (which can contain the URL), are never printed either. Usage errors name
+the problem without repeating what was typed.
 """
 
 import argparse
 import json
+import re
 import sys
 import textwrap
 
@@ -26,8 +28,45 @@ class BadInput(Exception):
     """Input the command can't work with. Exit code 2."""
 
 
+class Parser(argparse.ArgumentParser):
+    """An ArgumentParser whose errors never repeat what the user typed (S3).
+
+    A mistyped command can hold a secret ("--secret-key VALUE", "https://KEY:SECRET@host"), and
+    most argparse messages repeat it. Subcommands use this class too.
+    """
+
+    def error(self, message: str):
+        super().error(self._safe_message(message))
+
+    def _safe_message(self, message: str) -> str:
+        # Keep only wording that is known to hold nothing but our own names and choices. Any other
+        # message, such as a new one in a later Python version, becomes a general one.
+        if message.startswith("the following arguments are required: "):
+            return message
+        if message.startswith("unrecognized arguments: "):
+            return "unrecognized arguments (not shown: they can contain a secret)"
+        if message.startswith("ambiguous option: "):
+            return "ambiguous option: write its full name"
+        match = re.match(r"argument (\S+): (.*)", message, re.DOTALL)
+        if match:
+            name, problem = match.groups()
+            if problem == "expected one argument":
+                return message
+            if problem.startswith("ignored explicit argument "):
+                return f"argument {name}: doesn't take a value"
+            if problem.startswith("invalid choice: "):
+                return f"argument {name}: invalid choice (choose from {self._choices(name)})"
+        return "invalid arguments"
+
+    def _choices(self, name: str) -> str:
+        for action in self._actions:
+            if action.choices and (name in action.option_strings or name == action.metavar):
+                return ", ".join(action.choices)
+        return "the values in --help"
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = Parser(
         prog="s3quirks",
         description="Configure boto3 for S3-compatible providers and explain their errors.",
     )

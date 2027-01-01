@@ -441,14 +441,17 @@ class _Probe:
             )
 
     def _cleanup(self) -> None:
-        """Delete every object version the probe wrote. Only ever keys under the prefix."""
+        """Delete every object version the probe wrote. Only ever keys under the prefix.
+
+        Whatever goes wrong with one delete, the others still run.
+        """
         for key, version_id in dict.fromkeys(self.written):
             if not key.startswith(self.prefix):  # can't happen; never touch anything else
                 continue
             extra = {"VersionId": version_id} if version_id else {}
             try:
                 self.safe.delete_object(Bucket=self.bucket, Key=key, **extra)
-            except (ClientError, BotoCoreError) as exc:
+            except Exception as exc:
                 self.report.cleanup_errors.append(f"could not delete {key} ({describe_error(exc)})")
             else:
                 self.report.deleted += 1

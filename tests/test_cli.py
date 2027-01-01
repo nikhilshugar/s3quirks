@@ -414,6 +414,101 @@ def test_userinfo_endpoint_rejected_without_echo(capsys, monkeypatch, url, argv)
         assert secret not in err
 
 
+# A correct command line for every subcommand, and the same with one mistake added.
+VALID_COMMANDS = {
+    "detect": ["detect", B2],
+    "profiles": ["profiles"],
+    "explain": ["explain", error_line("NoSuchKey", "GetObject")],
+    "aws-profile": ["aws-profile", B2, "--name", "b2"],
+    "probe": ["probe", "--endpoint", B2, "--bucket", "b"],
+}
+LEAKY_URL = f"https://{FAKE_KEY_ID}:{FAKE_SECRET}@host"
+
+
+def assert_usage_error(result, message):
+    code, out, err = result
+    assert (code, out) == (2, "")
+    assert err.startswith("usage: s3quirks")
+    assert message in err.splitlines()[-1]
+    for secret in (*FORBIDDEN_IN_OUTPUT, "--secret-key", "@host"):
+        assert secret not in err
+
+
+def test_usage_error_tests_cover_every_command():
+    (commands,) = [
+        action
+        for action in cli.build_parser()._actions
+        if isinstance(action, argparse._SubParsersAction)
+    ]
+    assert set(VALID_COMMANDS) == set(commands.choices)
+
+
+@pytest.mark.parametrize("command", VALID_COMMANDS)
+@pytest.mark.parametrize(
+    ("mistake", "message"),
+    [
+        (["--secret-key", FAKE_SECRET], "error: unrecognized arguments"),
+        ([f"--secret-key={FAKE_SECRET}"], "error: unrecognized arguments"),
+        ([LEAKY_URL, FAKE_TOKEN], "error: unrecognized arguments"),
+        ([f"--={FAKE_SECRET}"], "error: ambiguous option"),
+        ([f"--json={FAKE_SECRET}"], "error: argument --json: doesn't take a value"),
+    ],
+    ids=["option", "option=value", "extra arguments", "ambiguous", "flag=value"],
+)
+def test_subcommand_usage_errors_do_not_echo(capsys, command, mistake, message):
+    assert_usage_error(run(capsys, *VALID_COMMANDS[command], *mistake), message)
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["--secret-key", FAKE_SECRET], "error: argument command: invalid choice"),
+        ([f"--secret-key={FAKE_SECRET}"], "error: unrecognized arguments"),
+        ([f"--secret-key={FAKE_SECRET}", "profiles"], "error: unrecognized arguments"),
+        ([f"--={FAKE_SECRET}"], "error: ambiguous option"),
+        ([f"--version={FAKE_SECRET}"], "error: argument --version: doesn't take a value"),
+    ],
+)
+def test_main_usage_errors_do_not_echo(capsys, argv, message):
+    assert_usage_error(run(capsys, *argv), message)
+
+
+@pytest.mark.parametrize("value", [LEAKY_URL, FAKE_SECRET, f"x (choose from {FAKE_SECRET}"])
+def test_invalid_command_lists_the_commands_without_echo(capsys, value):
+    message = f"argument command: invalid choice (choose from {', '.join(VALID_COMMANDS)})"
+    assert_usage_error(run(capsys, value), message)
+
+
+@pytest.mark.parametrize("value", [LEAKY_URL, FAKE_SECRET, f"x (choose from {FAKE_SECRET}"])
+@pytest.mark.parametrize("command", ["detect", "explain", "aws-profile"])
+def test_invalid_provider_lists_the_providers_without_echo(capsys, command, value):
+    choices = ", ".join([*load_profiles(), "custom"])
+    message = f"argument --provider: invalid choice (choose from {choices})"
+    assert_usage_error(run(capsys, *VALID_COMMANDS[command], "--provider", value), message)
+
+
+@pytest.mark.parametrize(
+    ("argv", "message"),
+    [
+        (["detect"], "the following arguments are required: endpoint_url"),
+        (["explain"], "the following arguments are required: error_text"),
+        (["aws-profile", LEAKY_URL], "the following arguments are required: --name"),
+        (["probe", "--endpoint", LEAKY_URL], "the following arguments are required: --bucket"),
+        (["detect", LEAKY_URL, "--provider"], "argument --provider: expected one argument"),
+    ],
+)
+def test_usage_errors_still_name_the_option(capsys, argv, message):
+    assert_usage_error(run(capsys, *argv), message)
+
+
+def test_unknown_argparse_messages_are_not_printed(capsys):
+    for message in (FAKE_SECRET, f"argument --json: new wording {FAKE_SECRET}"):
+        with pytest.raises(SystemExit) as exc_info:
+            cli.build_parser().error(message)
+        captured = capsys.readouterr()
+        assert_usage_error((exc_info.value.code, *captured), "error: invalid arguments")
+
+
 def test_botocore_error_messages_are_not_printed(capsys, monkeypatch):
     # botocore raises ValueError("Invalid endpoint: <full URL>") for this hostname.
     monkeypatch.setenv("AWS_ACCESS_KEY_ID", "AKIAS3QUIRKSFAKE0002")
